@@ -1,0 +1,81 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: tableflow_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tableflow
+      POSTGRES_PASSWORD: tableflow_local_pass
+      POSTGRES_DB: tableflow
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d
+    ports:
+      - "5432:5432"
+    networks:
+      - tableflow_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tableflow -d tableflow"]
+      interval: 3s
+      timeout: 3s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: tableflow_api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://tableflow:tableflow_local_pass@db:5432/tableflow
+      WHISPER_MODEL: base
+      OLLAMA_URL: http://host.docker.internal:11434
+      OLLAMA_MODEL: qwen2.5-coder:latest
+      N8N_WEBHOOK_URL: http://n8n:5678/webhook/kot-dispatch
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend/app:/code/app
+      - whisper_cache:/root/.cache/huggingface
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - tableflow_net
+
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: tableflow_n8n
+    restart: unless-stopped
+    environment:
+      N8N_BASIC_AUTH_ACTIVE: "true"
+      N8N_BASIC_AUTH_USER: admin
+      N8N_BASIC_AUTH_PASSWORD: tableflow_local_pass
+      N8N_WEBHOOK_URL: http://n8n:5678/webhook/kot-dispatch
+      GENERIC_TIMEZONE: Asia/Kolkata
+      TZ: Asia/Kolkata
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n/local-files:/files
+    networks:
+      - tableflow_net
+
+volumes:
+  pgdata:
+  n8n_data:
+  whisper_cache:
+
+networks:
+  tableflow_net:
+    driver: bridge
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 2001:db8:1::/64

@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TableFlow • Kitchen Display System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="/static/js/tailwind.js"></script>
+  <script src="/static/js/lucide.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['Cinzel', 'serif'],
+            sans: ['Plus Jakarta Sans', 'sans-serif'],
+          },
+          colors: {
+            gold: {
+              400: '#ecd06f',
+              500: '#d4af37',
+              600: '#b89328',
+            },
+            royal: {
+              900: '#14161f',
+              950: '#0b0c10',
+            }
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-royal-950 text-stone-200 min-h-screen flex flex-col font-sans antialiased">
+  
+  <!-- Header -->
+  <header class="border-b border-gold-500/20 bg-royal-900/90 backdrop-blur px-6 py-3.5 flex items-center justify-between sticky top-0 z-50">
+    <div class="flex items-center space-x-3.5">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-gold-500 to-amber-700 flex items-center justify-center font-serif font-black text-royal-950 shadow-lg text-lg">TF</div>
+      <div>
+        <h1 class="text-sm font-serif font-bold text-stone-100 flex items-center gap-2 tracking-wide uppercase">
+          TableFlow • Kitchen Display System
+          <span id="sseStatus" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-sans font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1.5 animate-pulse"></span> Live Stream
+          </span>
+        </h1>
+        <p class="text-[11px] text-stone-400">TableFlow Chef's Pass • Real-Time Order Stream</p>
+      </div>
+    </div>
+    <div class="flex items-center space-x-5">
+      <div class="text-right">
+        <div id="activeTicketsCount" class="text-sm font-bold text-gold-400 font-mono">0 Active Tickets</div>
+        <div class="text-[11px] text-stone-400 font-mono" id="currentTime">--:--:--</div>
+      </div>
+      <a href="/admin" class="bg-royal-950 hover:bg-stone-800 border border-gold-500/20 text-xs px-3.5 py-1.5 rounded-lg text-gold-300 transition flex items-center gap-1.5">
+        <i data-lucide="shield" class="w-3.5 h-3.5"></i> Management
+      </a>
+    </div>
+  </header>
+
+  <!-- Main View -->
+  <div class="flex-1 flex overflow-hidden">
+    
+    <!-- Tickets Section -->
+    <main class="flex-1 p-6 overflow-y-auto space-y-4">
+      <div class="flex items-center justify-between pb-2 border-b border-gold-500/10">
+        <h2 class="text-xs font-serif font-bold uppercase tracking-wider text-gold-400 flex items-center gap-2">
+          <i data-lucide="flame" class="w-4 h-4 text-amber-500"></i> Active Service Tickets
+        </h2>
+        <div class="flex items-center gap-3 text-xs text-stone-400">
+          <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span> New</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-blue-400"></span> In Prep</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-400"></span> Ready</span>
+        </div>
+      </div>
+
+      <div id="ticketsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- Injected dynamically -->
+      </div>
+
+      <div id="noTicketsPrompt" class="text-center py-24 text-stone-600">
+        <i data-lucide="utensils-crossed" class="w-12 h-12 mx-auto mb-3 opacity-30 text-gold-500"></i>
+        <p class="text-sm font-serif">Chef's pass is clear. Awaiting guest orders...</p>
+      </div>
+    </main>
+
+    <!-- Dish Availability Sidebar -->
+    <aside class="w-80 md:w-96 border-l border-gold-500/20 bg-royal-900/60 flex flex-col h-[calc(100vh-65px)]">
+      <div class="p-4 border-b border-gold-500/20 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-serif font-bold uppercase tracking-wider text-gold-400 flex items-center gap-1.5">
+            <i data-lucide="toggle-left" class="w-4 h-4 text-gold-400"></i> Real-Time Inventory
+          </h3>
+          <span id="menuCountBadge" class="text-[10px] bg-royal-950 border border-gold-500/20 px-2 py-0.5 rounded text-gold-300 font-mono">0 dishes</span>
+        </div>
+        <p class="text-[11px] text-stone-400">Toggle out-of-stock items. Concierge voice AI updates immediately.</p>
+        <div class="relative">
+          <i data-lucide="search" class="w-3.5 h-3.5 text-stone-500 absolute left-3 top-2.5"></i>
+          <input type="text" id="dishSearch" placeholder="Filter dishes (e.g. Dosa, Badam milk)..." 
+                 class="w-full bg-royal-950 border border-gold-500/20 rounded-lg pl-8 pr-3 py-1.5 text-xs text-stone-200 placeholder-stone-500 focus:outline-none focus:border-gold-500">
+        </div>
+      </div>
+
+      <div id="dishList" class="flex-1 overflow-y-auto p-3 space-y-2">
+        <!-- Dynamically populated -->
+      </div>
+    </aside>
+  </div>
+
+  <audio id="bellSound" preload="auto">
+    <source src="/static/chime.mp3" type="audio/mpeg">
+  </audio>
+
+  <script>
+    lucide.createIcons();
+
+    setInterval(() => {
+      document.getElementById("currentTime").innerText = new Date().toLocaleTimeString();
+    }, 1000);
+
+    const ticketsGrid = document.getElementById("ticketsGrid");
+    const noTicketsPrompt = document.getElementById("noTicketsPrompt");
+    const activeTicketsCount = document.getElementById("activeTicketsCount");
+    const dishList = document.getElementById("dishList");
+    const dishSearch = document.getElementById("dishSearch");
+    const bellSound = document.getElementById("bellSound");
+
+    let allMenuItems = [];
+    let activeTickets = [];
+
+    async function loadOrders() {
+      try {
+        const res = await fetch("/api/v1/orders");
+        const data = await res.json();
+        activeTickets = data.orders.filter(o => o.status !== "SERVED" && o.status !== "PAID");
+        renderTickets();
+      } catch (err) {
+        console.error("Orders load error:", err);
+      }
+    }
+
+    async function loadMenu() {
+      try {
+        const res = await fetch("/api/v1/menu");
+        const data = await res.json();
+        allMenuItems = data.menu;
+        document.getElementById("menuCountBadge").innerText = `${allMenuItems.length} dishes`;
+        renderDishes();
+      } catch (err) {
+        console.error("Menu load error:", err);
+      }
+    }
+
+    function renderDishes(filter = "") {
+      dishList.innerHTML = "";
+      const q = filter.toLowerCase().trim();
+      const filtered = allMenuItems.filter(item => 
+        item.name.toLowerCase().includes(q) || item.category.toLowerCase().includes(q)
+      );
+
+      filtered.forEach(item => {
+        const row = document.createElement("div");
+        row.className = "flex items-center justify-between p-2.5 rounded-xl bg-royal-950/80 border border-gold-500/10 text-xs";
+        
+        const isAvail = item.is_available !== false;
+        row.innerHTML = `
+          <div class="pr-2">
+            <div class="font-semibold text-stone-100">${item.name}</div>
+            <div class="text-[10px] text-stone-400">${item.category} • ₹${item.price_inr}</div>
+          </div>
+          <button onclick="toggleAvailability(${item.id})" class="px-2.5 py-1 rounded-lg text-[10px] font-semibold transition shrink-0 flex items-center gap-1.5 ${
+            isAvail 
+              ? 'bg-emerald-950/60 text-emerald-400 border border-emerald-800/40 hover:bg-emerald-900' 
+              : 'bg-rose-950/60 text-rose-400 border border-rose-800/40 hover:bg-rose-900'
+          }">
+            <span class="w-1.5 h-1.5 rounded-full ${isAvail ? 'bg-emerald-400' : 'bg-rose-400'}"></span>
+            ${isAvail ? 'Available' : 'Out of Stock'}
+          </button>
+        `;
+        dishList.appendChild(row);
+      });
+    }
+
+    dishSearch.addEventListener("input", (e) => {
+      renderDishes(e.target.value);
+    });
+
+    async function toggleAvailability(itemId) {
+      try {
+        const res = await fetch(`/api/v1/menu/items/${itemId}/toggle`, { method: "POST" });
+        if (!res.ok) throw new Error("Toggle failed");
+        const updated = await res.json();
+        const target = allMenuItems.find(i => i.id === itemId);
+        if (target) target.is_available = updated.is_available;
+        renderDishes(dishSearch.value);
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    function renderTickets() {
+      ticketsGrid.innerHTML = "";
+      if (!activeTickets.length) {
+        noTicketsPrompt.classList.remove("hidden");
+        activeTicketsCount.innerText = "0 Active Tickets";
+        return;
+      }
+
+      noTicketsPrompt.classList.add("hidden");
+      activeTicketsCount.innerText = `${activeTickets.length} Active Ticket${activeTickets.length === 1 ? '' : 's'}`;
+
+      activeTickets.forEach(ticket => {
+        const card = document.createElement("div");
+        const statusColors = {
+          "CONFIRMED": "border-amber-500/40 bg-royal-900/90",
+          "PREPARING": "border-blue-500/40 bg-royal-900/90",
+          "READY": "border-emerald-500/40 bg-royal-900/90"
+        };
+        const currentBorder = statusColors[ticket.status] || "border-gold-500/20 bg-royal-900/80";
+
+        card.className = `border rounded-2xl p-4 shadow-xl flex flex-col justify-between space-y-3 backdrop-blur-sm ${currentBorder}`;
+        
+        let linesHtml = "";
+        ticket.items.forEach(it => {
+          linesHtml += `
+            <li class="flex items-start justify-between text-xs py-1.5 border-b border-stone-800/60">
+              <div>
+                <span class="font-serif font-bold text-gold-400 mr-1.5">${it.quantity}x</span>
+                <span class="font-semibold text-stone-100">${it.name || it.item}</span>
+                ${it.modifiers ? `<div class="text-[10px] text-amber-300 font-mono italic">“${it.modifiers}”</div>` : ""}
+              </div>
+            </li>
+          `;
+        });
+
+        card.innerHTML = `
+          <div>
+            <div class="flex items-center justify-between pb-2 border-b border-gold-500/20">
+              <span class="text-base font-serif font-bold text-stone-100 tracking-wider">TABLE #${ticket.table_number}</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                ticket.status === 'READY' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' :
+                ticket.status === 'PREPARING' ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30' :
+                'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+              }">${ticket.status}</span>
+            </div>
+            <ul class="mt-2.5 space-y-1">
+              ${linesHtml}
+            </ul>
+          </div>
+
+          <div class="pt-2 border-t border-gold-500/10 flex items-center justify-between gap-2">
+            ${ticket.status === 'CONFIRMED' ? `
+              <button onclick="updateTicketStatus(${ticket.id}, 'PREPARING')" class="w-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold py-2 rounded-xl transition flex items-center justify-center gap-1.5">
+                <i data-lucide="chef-hat" class="w-3.5 h-3.5"></i> Start Cooking
+              </button>
+            ` : ticket.status === 'PREPARING' ? `
+              <button onclick="updateTicketStatus(${ticket.id}, 'READY')" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold py-2 rounded-xl transition flex items-center justify-center gap-1.5">
+                <i data-lucide="bell" class="w-3.5 h-3.5"></i> Mark Ready
+              </button>
+            ` : `
+              <button onclick="updateTicketStatus(${ticket.id}, 'SERVED')" class="w-full bg-royal-950 hover:bg-stone-800 border border-gold-500/30 text-gold-300 text-xs font-semibold py-2 rounded-xl transition flex items-center justify-center gap-1.5">
+                <i data-lucide="check" class="w-3.5 h-3.5"></i> Served to Table
+              </button>
+            `}
+          </div>
+        `;
+        ticketsGrid.appendChild(card);
+      });
+      lucide.createIcons();
+    }
+
+    async function updateTicketStatus(orderId, newStatus) {
+      try {
+        const res = await fetch(`/api/v1/orders/${orderId}/status`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: newStatus })
+        });
+        if (!res.ok) throw new Error("Failed to update status");
+        
+        const target = activeTickets.find(t => t.id === orderId);
+        if (target) {
+          if (newStatus === "SERVED") {
+            activeTickets = activeTickets.filter(t => t.id !== orderId);
+          } else {
+            target.status = newStatus;
+          }
+        }
+        renderTickets();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    function connectSSE() {
+      const sse = new EventSource("/api/v1/kitchen/stream");
+      sse.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(event.data);
+          activeTickets.unshift({
+            id: payload.order_id,
+            table_number: payload.table_number,
+            status: "CONFIRMED",
+            total_inr: payload.total_inr,
+            items: payload.lines
+          });
+          try { bellSound.play(); } catch (e) {}
+          renderTickets();
+        } catch (e) {
+          console.error("SSE parse error:", e);
+        }
+      };
+      sse.onerror = () => {
+        sse.close();
+        setTimeout(connectSSE, 3000);
+      };
+    }
+
+    loadOrders();
+    loadMenu();
+    connectSSE();
+  </script>
+</body>
+</html>

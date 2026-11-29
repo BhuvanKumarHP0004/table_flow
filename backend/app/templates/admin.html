@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TableFlow • Manager Suite & Billing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="/static/js/tailwind.js"></script>
+  <script src="/static/js/lucide.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['Cinzel', 'serif'],
+            sans: ['Plus Jakarta Sans', 'sans-serif'],
+          },
+          colors: {
+            gold: {
+              400: '#ecd06f',
+              500: '#d4af37',
+              600: '#b89328',
+            },
+            royal: {
+              900: '#14161f',
+              950: '#0b0c10',
+            }
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-royal-950 text-stone-200 min-h-screen flex flex-col font-sans antialiased">
+  
+  <!-- Header -->
+  <header class="border-b border-gold-500/20 bg-royal-900/90 backdrop-blur px-6 py-3.5 flex items-center justify-between sticky top-0 z-50">
+    <div class="flex items-center space-x-3.5">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-gold-500 to-amber-700 flex items-center justify-center font-serif font-black text-royal-950 shadow-lg text-lg">TF</div>
+      <div>
+        <h1 class="text-sm font-serif font-bold text-stone-100 flex items-center gap-2 tracking-wide uppercase">
+          TableFlow • Billing & Manager Suite
+        </h1>
+        <p class="text-[11px] text-stone-400">TableFlow • Tables 1–30 Billing & Menu Control</p>
+      </div>
+    </div>
+    <div class="flex items-center space-x-3">
+      <a href="/kitchen" class="bg-royal-950 hover:bg-stone-800 border border-gold-500/20 text-xs px-3.5 py-1.5 rounded-lg text-gold-300 transition flex items-center gap-1.5">
+        <i data-lucide="chef-hat" class="w-3.5 h-3.5"></i> Kitchen Screen
+      </a>
+      <a href="/" class="bg-royal-950 hover:bg-stone-800 border border-gold-500/20 text-xs px-3.5 py-1.5 rounded-lg text-gold-300 transition flex items-center gap-1.5">
+        <i data-lucide="home" class="w-3.5 h-3.5"></i> Main Portal
+      </a>
+    </div>
+  </header>
+
+  <!-- Metric Badges Row -->
+  <div class="bg-royal-900/40 border-b border-gold-500/10 px-6 py-4">
+    <div class="max-w-7xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div class="bg-royal-900/80 border border-gold-500/20 p-4 rounded-2xl shadow-lg">
+        <div class="text-[11px] text-stone-400 font-serif uppercase tracking-wider">Occupied Tables</div>
+        <div id="statActiveTables" class="text-2xl font-serif font-bold text-gold-400 mt-1">0 / 30</div>
+      </div>
+      <div class="bg-royal-900/80 border border-gold-500/20 p-4 rounded-2xl shadow-lg">
+        <div class="text-[11px] text-stone-400 font-serif uppercase tracking-wider">Today's Revenue</div>
+        <div id="statTotalRevenue" class="text-2xl font-serif font-bold text-emerald-400 mt-1 font-mono">₹0.00</div>
+      </div>
+      <div class="bg-royal-900/80 border border-gold-500/20 p-4 rounded-2xl shadow-lg">
+        <div class="text-[11px] text-stone-400 font-serif uppercase tracking-wider">Active Tickets</div>
+        <div id="statOpenOrders" class="text-2xl font-serif font-bold text-cyan-400 mt-1">0</div>
+      </div>
+      <div class="bg-royal-900/80 border border-gold-500/20 p-4 rounded-2xl shadow-lg">
+        <div class="text-[11px] text-stone-400 font-serif uppercase tracking-wider">Menu Offerings</div>
+        <div id="statCatalogSize" class="text-2xl font-serif font-bold text-stone-200 mt-1">0 Dishes</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Content -->
+  <div class="max-w-7xl w-full mx-auto p-6 space-y-6">
+    <div class="flex items-center space-x-2 border-b border-gold-500/20 pb-3">
+      <button id="tabTablesBtn" onclick="switchTab('tables')" class="px-4 py-2 text-xs font-serif font-bold rounded-xl bg-gold-500 text-royal-950 transition flex items-center gap-2">
+        <i data-lucide="layout-grid" class="w-4 h-4"></i> Floor Layout & Billing (30 Tables)
+      </button>
+      <button id="tabMenuBtn" onclick="switchTab('menu')" class="px-4 py-2 text-xs font-serif font-bold rounded-xl bg-royal-950 hover:bg-stone-800 border border-gold-500/20 text-gold-400 transition flex items-center gap-2">
+        <i data-lucide="book-open" class="w-4 h-4"></i> Menu Management & Catalog
+      </button>
+    </div>
+
+    <!-- VIEW 1: Tables 1-30 -->
+    <div id="viewTables" class="space-y-6">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-serif font-bold uppercase tracking-wider text-stone-200">The Dining Floor</h2>
+          <p class="text-xs text-stone-400">Select any table to view live itemized invoice, print bill, or settle account.</p>
+        </div>
+        <button onclick="refreshData()" class="bg-royal-950 hover:bg-stone-800 border border-gold-500/20 text-gold-300 px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-1.5 transition">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
+        </button>
+      </div>
+
+      <div id="tablesGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-3.5">
+        <!-- 30 Tables -->
+      </div>
+    </div>
+
+    <!-- VIEW 2: Menu Catalog Management -->
+    <div id="viewMenu" class="hidden space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-serif font-bold uppercase tracking-wider text-stone-200">Culinary Catalog</h2>
+          <p class="text-xs text-stone-400">Add custom dishes, configure prices, manage stock, and customize regional voice aliases.</p>
+        </div>
+        <button onclick="openAddDishModal()" class="bg-gradient-to-r from-gold-500 to-amber-600 hover:from-gold-600 hover:to-amber-700 text-royal-950 font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 shadow-lg transition">
+          <i data-lucide="plus" class="w-4 h-4"></i> Add New Dish
+        </button>
+      </div>
+
+      <div class="bg-royal-900/80 border border-gold-500/20 rounded-2xl overflow-hidden shadow-2xl">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-royal-950 border-b border-gold-500/20 text-gold-400 font-serif">
+            <tr>
+              <th class="p-3 font-semibold">ID</th>
+              <th class="p-3 font-semibold">Dish Name</th>
+              <th class="p-3 font-semibold">Category</th>
+              <th class="p-3 font-semibold">Price (₹)</th>
+              <th class="p-3 font-semibold">Stock Qty</th>
+              <th class="p-3 font-semibold">Status</th>
+              <th class="p-3 font-semibold text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="menuTableBody" class="divide-y divide-stone-800/60 text-stone-300 font-sans">
+            <!-- Dynamically populated -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- INVOICE MODAL -->
+  <div id="billModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-royal-900 border border-gold-500/40 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl relative">
+      <button onclick="closeBillModal()" class="absolute right-4 top-4 text-stone-400 hover:text-white">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+
+      <div class="border-b border-gold-500/20 pb-3 text-center space-y-1">
+        <h3 class="text-sm font-serif tracking-[0.2em] uppercase text-gold-400 font-bold">TableFlow Restaurant</h3>
+        <p class="text-[10px] text-stone-400">Official GST Dining Receipt</p>
+        <div id="invoiceTableBadge" class="mt-2 text-xs font-serif font-bold text-gold-300 bg-gold-500/10 inline-block px-3 py-1 rounded-full border border-gold-500/30">
+          TABLE #--
+        </div>
+      </div>
+
+      <div class="space-y-2 max-h-60 overflow-y-auto pr-1" id="invoiceItems"></div>
+
+      <div class="pt-3 border-t border-gold-500/20 space-y-1.5 text-xs font-sans">
+        <div class="flex justify-between text-stone-400">
+          <span>Subtotal:</span>
+          <span id="invSubtotal" class="font-semibold text-stone-200 font-mono">₹0.00</span>
+        </div>
+        <div class="flex justify-between text-stone-400">
+          <span>CGST + SGST (5%):</span>
+          <span id="invGst" class="font-semibold text-stone-200 font-mono">₹0.00</span>
+        </div>
+        <div class="flex justify-between text-sm font-bold text-stone-100 pt-2 border-t border-gold-500/20">
+          <span class="font-serif">Grand Total:</span>
+          <span id="invTotal" class="text-gold-400 text-base font-mono">₹0.00</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 pt-2">
+        <button onclick="window.print()" class="w-full bg-royal-950 hover:bg-stone-800 border border-gold-500/20 text-stone-200 text-xs font-semibold py-2 px-3 rounded-xl transition flex items-center justify-center gap-1.5">
+          <i data-lucide="printer" class="w-4 h-4 text-gold-400"></i> Print Bill
+        </button>
+        <button id="markPaidBtn" class="w-full bg-gradient-to-r from-gold-500 to-amber-600 hover:from-gold-600 hover:to-amber-700 text-royal-950 text-xs font-bold py-2 px-3 rounded-xl transition flex items-center justify-center gap-1.5 shadow-lg">
+          <i data-lucide="check-check" class="w-4 h-4"></i> Settle Bill
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADD DISH MODAL -->
+  <div id="dishModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-royal-900 border border-gold-500/40 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl relative">
+      <button onclick="closeDishModal()" class="absolute right-4 top-4 text-stone-400 hover:text-white">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+
+      <h3 class="text-sm font-serif font-bold text-gold-400 flex items-center gap-2">
+        <i data-lucide="plus-circle" class="w-4 h-4"></i> Add Culinary Creation
+      </h3>
+
+      <form id="dishForm" onsubmit="submitNewDish(event)" class="space-y-3 text-xs">
+        <div>
+          <label class="block text-stone-400 mb-1">Dish Name *</label>
+          <input type="text" id="formName" required placeholder="e.g. Diet Coke, Cold Coffee, Paneer Tikka" 
+                 class="w-full bg-royal-950 border border-gold-500/20 rounded-xl p-2.5 text-stone-100 focus:outline-none focus:border-gold-500">
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-stone-400 mb-1">Category *</label>
+            <select id="formCategory" class="w-full bg-royal-950 border border-gold-500/20 rounded-xl p-2.5 text-stone-100 focus:outline-none focus:border-gold-500">
+              <option value="Beverages">Beverages</option>
+              <option value="South Indian">South Indian</option>
+              <option value="North Indian">North Indian</option>
+              <option value="Breads">Breads</option>
+              <option value="Rice">Rice</option>
+              <option value="Fast Food">Fast Food</option>
+              <option value="Indo-Chinese">Indo-Chinese</option>
+              <option value="Desserts">Desserts</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-stone-400 mb-1">Price (₹) *</label>
+            <input type="number" id="formPrice" step="0.5" required placeholder="80" 
+                   class="w-full bg-royal-950 border border-gold-500/20 rounded-xl p-2.5 text-stone-100 focus:outline-none focus:border-gold-500 font-mono">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-stone-400 mb-1">Initial Stock Qty</label>
+          <input type="number" id="formStock" value="50" required 
+                 class="w-full bg-royal-950 border border-gold-500/20 rounded-xl p-2.5 text-stone-100 focus:outline-none focus:border-gold-500 font-mono">
+        </div>
+
+        <div>
+          <label class="block text-stone-400 mb-1">Spoken Voice Aliases (comma-separated)</label>
+          <input type="text" id="formAliases" placeholder="e.g. coke, diet coke, cold drink" 
+                 class="w-full bg-royal-950 border border-gold-500/20 rounded-xl p-2.5 text-stone-100 focus:outline-none focus:border-gold-500">
+          <p class="text-[10px] text-stone-500 mt-1">Improves speech-to-intent mapping for customer voice orders.</p>
+        </div>
+
+        <div class="pt-2">
+          <button type="submit" class="w-full bg-gradient-to-r from-gold-500 to-amber-600 hover:from-gold-600 hover:to-amber-700 text-royal-950 font-bold py-2.5 px-4 rounded-xl transition shadow-lg">
+            Save to Restaurant Menu
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    lucide.createIcons();
+
+    let allOrders = [];
+    let allMenuItems = [];
+    let currentSelectedOrder = null;
+
+    function switchTab(tab) {
+      if (tab === 'tables') {
+        document.getElementById("viewTables").classList.remove("hidden");
+        document.getElementById("viewMenu").classList.add("hidden");
+        document.getElementById("tabTablesBtn").className = "px-4 py-2 text-xs font-serif font-bold rounded-xl bg-gold-500 text-royal-950 transition flex items-center gap-2";
+        document.getElementById("tabMenuBtn").className = "px-4 py-2 text-xs font-serif font-bold rounded-xl bg-royal-950 hover:bg-stone-800 border border-gold-500/20 text-gold-400 transition flex items-center gap-2";
+      } else {
+        document.getElementById("viewTables").classList.add("hidden");
+        document.getElementById("viewMenu").classList.remove("hidden");
+        document.getElementById("tabMenuBtn").className = "px-4 py-2 text-xs font-serif font-bold rounded-xl bg-gold-500 text-royal-950 transition flex items-center gap-2";
+        document.getElementById("tabTablesBtn").className = "px-4 py-2 text-xs font-serif font-bold rounded-xl bg-royal-950 hover:bg-stone-800 border border-gold-500/20 text-gold-400 transition flex items-center gap-2";
+      }
+      lucide.createIcons();
+    }
+
+    async function refreshData() {
+      await Promise.all([loadOrders(), loadMenu()]);
+    }
+
+    async function loadOrders() {
+      try {
+        const res = await fetch("/api/v1/orders");
+        const data = await res.json();
+        allOrders = data.orders || [];
+        updateStats();
+        renderTablesGrid();
+      } catch (err) {
+        console.error("Orders load error:", err);
+      }
+    }
+
+    async function loadMenu() {
+      try {
+        const res = await fetch("/api/v1/menu");
+        const data = await res.json();
+        allMenuItems = data.menu || [];
+        document.getElementById("statCatalogSize").innerText = `${allMenuItems.length} Dishes`;
+        renderMenuTable();
+      } catch (err) {
+        console.error("Menu load error:", err);
+      }
+    }
+
+    function updateStats() {
+      let revenue = 0;
+      let openOrders = 0;
+      const occupiedTables = new Set();
+
+      allOrders.forEach(o => {
+        revenue += o.total_inr;
+        if (o.status !== "PAID") {
+          occupiedTables.add(o.table_number);
+          openOrders++;
+        }
+      });
+
+      document.getElementById("statActiveTables").innerText = `${occupiedTables.size} / 30`;
+      document.getElementById("statTotalRevenue").innerText = `₹${revenue.toFixed(2)}`;
+      document.getElementById("statOpenOrders").innerText = `${openOrders}`;
+    }
+
+    function renderTablesGrid() {
+      const grid = document.getElementById("tablesGrid");
+      grid.innerHTML = "";
+
+      for (let tableId = 1; tableId <= 30; tableId++) {
+        const activeOrder = allOrders.find(o => o.table_number === tableId && o.status !== "PAID");
+
+        const card = document.createElement("div");
+        card.className = `p-3.5 rounded-2xl border transition cursor-pointer flex flex-col justify-between h-28 backdrop-blur-sm ${
+          activeOrder 
+            ? 'bg-royal-900/90 border-gold-500/60 shadow-xl' 
+            : 'bg-royal-950/60 border-stone-800 hover:border-gold-500/30 opacity-75'
+        }`;
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-serif font-bold text-stone-100">TABLE #${tableId}</span>
+            <span class="w-2 h-2 rounded-full ${activeOrder ? 'bg-gold-400 animate-pulse' : 'bg-stone-700'}"></span>
+          </div>
+          <div>
+            ${activeOrder ? `
+              <div class="text-xs font-mono font-bold text-emerald-400">₹${activeOrder.total_inr.toFixed(2)}</div>
+              <div class="text-[10px] text-amber-300 font-mono">${activeOrder.status}</div>
+            ` : `
+              <div class="text-[11px] text-stone-500">Vacant</div>
+              <div class="text-[10px] text-stone-600">Available</div>
+            `}
+          </div>
+          <div class="text-[10px] text-stone-400 flex items-center justify-between pt-1 border-t border-stone-800/60">
+            <span>${activeOrder ? `${activeOrder.items.length} dishes` : 'No order'}</span>
+            <a href="/table/${tableId}" target="_blank" onclick="event.stopPropagation()" class="text-gold-400 hover:underline font-serif">QR</a>
+          </div>
+        `;
+
+        card.addEventListener("click", () => {
+          if (activeOrder) openBillModal(activeOrder);
+          else window.open(`/table/${tableId}`, "_blank");
+        });
+
+        grid.appendChild(card);
+      }
+    }
+
+    function openBillModal(order) {
+      currentSelectedOrder = order;
+      document.getElementById("invoiceTableBadge").innerText = `TABLE #${order.table_number} • TICKET #${order.id}`;
+
+      const container = document.getElementById("invoiceItems");
+      container.innerHTML = "";
+
+      let subtotal = 0;
+      order.items.forEach(it => {
+        const lineTotal = it.price_inr * it.quantity;
+        subtotal += lineTotal;
+        const row = document.createElement("div");
+        row.className = "flex justify-between items-center text-xs py-1 border-b border-stone-800/60";
+        row.innerHTML = `
+          <div>
+            <span class="font-serif font-bold text-gold-400">${it.quantity}x</span>
+            <span class="text-stone-200 ml-1">${it.name}</span>
+            ${it.modifiers ? `<div class="text-[10px] text-stone-400 italic">“${it.modifiers}”</div>` : ""}
+          </div>
+          <div class="font-mono font-semibold text-stone-200">₹${lineTotal.toFixed(2)}</div>
+        `;
+        container.appendChild(row);
+      });
+
+      const gst = subtotal * 0.05;
+      const total = subtotal + gst;
+
+      document.getElementById("invSubtotal").innerText = `₹${subtotal.toFixed(2)}`;
+      document.getElementById("invGst").innerText = `₹${gst.toFixed(2)}`;
+      document.getElementById("invTotal").innerText = `₹${total.toFixed(2)}`;
+
+      document.getElementById("markPaidBtn").onclick = () => markOrderPaid(order.id);
+      document.getElementById("billModal").classList.remove("hidden");
+      lucide.createIcons();
+    }
+
+    function closeBillModal() {
+      document.getElementById("billModal").classList.add("hidden");
+    }
+
+    async function markOrderPaid(orderId) {
+      try {
+        const res = await fetch(`/api/v1/orders/${orderId}/status`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "PAID" })
+        });
+        if (!res.ok) throw new Error("Payment record failed");
+        closeBillModal();
+        await loadOrders();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    function renderMenuTable() {
+      const tbody = document.getElementById("menuTableBody");
+      tbody.innerHTML = "";
+
+      allMenuItems.forEach(item => {
+        const tr = document.createElement("tr");
+        const isAvail = item.is_available !== false;
+
+        tr.innerHTML = `
+          <td class="p-3 text-stone-500 font-mono">${item.id}</td>
+          <td class="p-3 font-semibold text-stone-100">${item.name}</td>
+          <td class="p-3 text-stone-400">${item.category}</td>
+          <td class="p-3 font-semibold text-gold-400 font-mono">₹${item.price_inr}</td>
+          <td class="p-3 text-stone-300 font-mono">${item.stock_qty}</td>
+          <td class="p-3">
+            <button onclick="toggleMenuAvailability(${item.id})" class="px-2 py-0.5 rounded-lg text-[10px] font-semibold transition ${
+              isAvail ? 'bg-emerald-950/60 text-emerald-400 border border-emerald-800/40' : 'bg-rose-950/60 text-rose-400 border border-rose-800/40'
+            }">
+              ${isAvail ? 'Available' : 'Out of Stock'}
+            </button>
+          </td>
+          <td class="p-3 text-right">
+            <button onclick="deleteMenuItem(${item.id})" class="text-rose-400 hover:text-rose-300 p-1">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+      lucide.createIcons();
+    }
+
+    async function toggleMenuAvailability(itemId) {
+      await fetch(`/api/v1/menu/items/${itemId}/toggle`, { method: "POST" });
+      await loadMenu();
+    }
+
+    async function deleteMenuItem(itemId) {
+      if (!confirm("Are you sure you want to remove this dish from the menu?")) return;
+      try {
+        const res = await fetch(`/api/v1/menu/items/${itemId}`, { method: "DELETE" });
+        if (!res.ok) throw new Error("Delete failed");
+        await loadMenu();
+      } catch (e) {
+        alert(e.message);
+      }
+    }
+
+    function openAddDishModal() {
+      document.getElementById("dishModal").classList.remove("hidden");
+      lucide.createIcons();
+    }
+
+    function closeDishModal() {
+      document.getElementById("dishModal").classList.add("hidden");
+    }
+
+    async function submitNewDish(e) {
+      e.preventDefault();
+      const name = document.getElementById("formName").value.trim();
+      const category = document.getElementById("formCategory").value;
+      const price_inr = parseFloat(document.getElementById("formPrice").value);
+      const stock_qty = parseInt(document.getElementById("formStock").value) || 50;
+      const rawAliases = document.getElementById("formAliases").value;
+      const aliases = rawAliases.split(",").map(a => a.trim()).filter(Boolean);
+
+      try {
+        const res = await fetch("/api/v1/menu/items", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, category, price_inr, stock_qty, aliases })
+        });
+        if (!res.ok) throw new Error("Failed to add dish");
+        closeDishModal();
+        document.getElementById("dishForm").reset();
+        await loadMenu();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    refreshData();
+  </script>
+</body>
+</html>
