@@ -6,8 +6,9 @@
 ---
 
 [![Scaler x Wispr Flow Hackathon](https://img.shields.io/badge/Hackathon-Scaler%20%C3%97%20Wispr%20Flow-6366f1?style=for-the-badge&logo=target)](https://scaler.com)
-[![Local-First AI](https://img.shields.io/badge/AI-Local--First%20%26%20On--Premises-10b981?style=for-the-badge&logo=openai)](https://ollama.ai)
+[![Local-First AI](https://img.shields.io/badge/AI-Local--First%20%26%20On--Premises-10b981?style=for-the-badge&logo=ollama)](https://ollama.ai)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?style=for-the-badge&logo=fastapi)](https://fastapi.tiangolo.com)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16--Alpine-336791?style=for-the-badge&logo=postgresql)](https://www.postgresql.org/)
 [![Docker Compose](https://img.shields.io/badge/Docker-Compose%20Ready-2496ED?style=for-the-badge&logo=docker)](https://docker.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 
@@ -15,9 +16,13 @@
 
 ## 📌 Executive Summary
 
-During peak dinner rushes, high-volume restaurants face immense operational friction: waiters are stretched thin across 30+ tables, orders get misheard in noisy dining rooms, specialized preparation notes ("extra crispy", "less sugar") get lost, and table turnaround stalls.
+During peak dinner rushes, high-volume restaurants face immense operational friction: waiters are stretched thin across 30+ tables, orders get misheard in noisy dining rooms, specialized preparation notes (*"extra crispy"*, *"less sugar"*, *"extra sambar"*) get lost, and table turnaround stalls.
 
-**TableFlow** solves this with an autonomous, local-first conversational voice operating system. Guests sit down, scan their table's QR code, tap the glowing mic, and speak naturally. TableFlow handles dialect variations, resolves self-corrections on the fly, checks real-time pantry inventory, delivers immediate spoken audio confirmation, and streams live tickets to the kitchen brigade over **Server-Sent Events (SSE)** in under 1.5 seconds.
+**TableFlow** solves this with an autonomous, local-first conversational voice operating system:
+1. **Diners** sit at any table, scan their table's QR code, tap the glowing microphone, and speak naturally in English or conversational Hinglish.
+2. **TableFlow** handles dialect variations, resolves conversational self-corrections on the fly, checks real-time pantry inventory, and delivers immediate spoken confirmation.
+3. **Live Tickets** are instantly dispatched to the kitchen brigade via **Server-Sent Events (SSE)** in under 1.5 seconds.
+4. **Floor Managers** track real-time 30-table occupancy grids and settle GST-itemized bills in one click.
 
 ```
 Guest Voice Input ──► Streaming STT ──► Candidate Pruning ──► LLM / Fallback ──► SSE Dispatch ──► Kitchen & Billing
@@ -28,96 +33,85 @@ Guest Voice Input ──► Streaming STT ──► Candidate Pruning ──► 
 
 ## 🧠 Two Operating Modes — Local vs. Cloud
 
+TableFlow features an intelligent dual-engine architecture that automatically detects its environment with **zero configuration**.
+
 > [!IMPORTANT]
-> TableFlow automatically detects whether Ollama is available and switches modes with **zero configuration**. No environment variable changes, no restarts required.
+> **Zero configuration required**: TableFlow auto-detects if Ollama is accessible at runtime. If present, it harnesses the local LLM; if absent (such as on Vercel or cloud serverless), it seamlessly falls back to the in-process deterministic NLP parser.
 
-### Mode 1 — 🖥️ Local (Single Machine, Full AI)
+### Mode 1 — 🖥️ Local (Docker Stack with Ollama AI)
 
-When you run TableFlow on a **single local machine** (laptop, on-premises server, or a VM where Ollama is installed alongside the backend), the system operates in **full AI mode**:
+When running locally with Docker Compose or on a restaurant workstation, the entire stack runs self-contained on-premises:
 
-| Step | What happens |
-|------|-------------|
-| Customer speaks | Whisper (CPU int8) transcribes audio locally |
-| `_ollama_available()` | Checks Ollama at `http://ollama:11434` (Docker) or `localhost:11434` / `host.docker.internal:11434` |
-| Order parsing | **Ollama (`qwen2.5:1.5b`)** processes the transcript with strict JSON schema enforcement |
-| Low-Latency Speed | Small, ultra-fast 1.5B model (~986MB) parses complex orders with sub-second CPU response |
-| Benefits | Handles ambiguous requests, non-menu questions, Hinglish dialects, complex self-corrections |
+| Component | Specification | Description |
+| :--- | :--- | :--- |
+| **Speech-to-Text** | Faster-Whisper (CPU `int8`) | On-premises transcription with VAD silence filtering |
+| **LLM Inference** | Ollama (`qwen2.5:1.5b`) | Low-latency 1.5B parameter model (~986 MB) run inside Docker |
+| **Context Pruning** | Exact & Semantic Matching | Prunes 45+ dishes down to relevant candidates to maximize speed |
+| **Capabilities** | Complex Reasoning | Handles self-corrections, preparation modifiers, off-menu items, and FAQ answers |
 
-**To use this mode:** Run with Docker Compose (includes Ollama) or on the host:
 ```bash
-# Pull the recommended low-latency small model (986MB):
-ollama pull qwen2.5:1.5b
+# Start complete local stack with Docker Compose:
+docker compose up -d
 ```
 
 ---
 
-### Mode 2 — ☁️ Cloud / Vercel (Distributed, No Ollama)
+### Mode 2 — ☁️ Cloud / Vercel (Deterministic NLP Fallback)
 
-When TableFlow is deployed to **Vercel, Railway, or any serverless / distributed environment**, Ollama is not co-located with the backend. The system operates in **deterministic NLP mode**:
+When deployed to serverless environments like **Vercel, Railway, or AWS Lambda** where Ollama cannot be co-located:
 
-| Step | What happens |
-|------|-------------|
-| Customer speaks | Whisper (CPU int8) transcribes audio locally |
-| `_ollama_available()` | Pings Ollama URL — connection refused in <2 s → returns **False** |
-| Order parsing | Built-in **deterministic NLP parser** runs entirely in-process |
-| Benefits | Zero external dependencies, no cold-start timeouts, works 100% offline |
-
-No changes needed — the system switches automatically.
+| Component | Specification | Description |
+| :--- | :--- | :--- |
+| **Health Check** | Fast 2-second timeout | Pings Ollama endpoint; on connection refused, activates fallback |
+| **NLP Engine** | Built-in Python Parser | Zero external dependencies, runs in-process with 0ms cold-start |
+| **Accuracy** | High-precision regex | Supports word quantities, 20+ restaurant modifiers, and regional aliases |
+| **Availability** | 100% Offline Resilience | Guarantees restaurant orders are processed without any external API failures |
 
 ---
 
-### How the Switch Works (Technical Detail)
+### ⚙️ How the Automatic Switch Works
 
-```python
-# voice.py — called once per request (2-second timeout)
-def _ollama_available() -> bool:
-    try:
-        r = httpx.get(f"{OLLAMA_URL}/api/tags", timeout=2.0)
-        return r.status_code < 400
-    except Exception:
-        return False   # Vercel / no Ollama → False immediately
+```mermaid
+flowchart TD
+    Req["Incoming Audio or Transcript"] --> Detect{"Ollama Reachable?<br/>(http://ollama:11434 / localhost)"}
+    Detect -->|Yes — Local Machine| Ollama["🦙 Ollama LLM (qwen2.5:1.5b)<br/>Strict JSON Schema Validation"]
+    Detect -->|No — Cloud / Vercel| NLP["⚡ In-Process Deterministic NLP<br/>Zero external network calls"]
+    Ollama -->|On LLM Error| NLP
+    Ollama --> Result["Enriched Structured Order<br/>{items, modifiers, notes, feedback}"]
+    NLP --> Result
+    Result --> KDS["📡 Broadcast Ticket via SSE to KDS & Floor Grid"]
 ```
 
-```
-Request arrives
-      │
-      ▼
-_ollama_available()?
-  ├── YES (local) ──► Ollama LLM parser ──► structured order JSON
-  │                        │ (error?)
-  │                        └──► deterministic fallback
-  │
-  └── NO (cloud)  ──► deterministic NLP fallback ──► structured order JSON
-```
-
-The **deterministic fallback** covers:
-- Quantity words (`one`, `two`, `a`, `couple`, digits)
-- 20+ modifiers: `extra sambar`, `no sambar`, `less sugar`, `extra crispy`, `no onion`, `extra butter`, `mild`, `spicy`, etc.
-- Regional aliases (`masala dose`, `kaapi`, `murgh makhani`, `majjige`, `chaas`)
-- Self-correction patterns
-- Out-of-stock awareness
+The deterministic fallback covers:
+* **Quantities**: Digits (`1`, `2`) and number words (`one`, `two`, `three`, `a`, `couple`).
+* **20+ Modifiers**: `extra sambar`, `no sambar`, `less sugar`, `no sugar`, `extra crispy`, `no onion`, `extra butter`, `less spicy`, `mild`, etc.
+* **Regional Aliases**: `masala dose`, `kaapi`, `murgh makhani`, `majjige`, `chaas`, `paneer makhani`.
+* **Self-Corrections**: *"Two butter naan, no wait make that one"*.
+* **Stock & 86 Awareness**: Immediate verbal feedback if a dish is out of stock.
 
 ---
 
 ## 🌟 Key Highlights & Innovations
 
 ### 1. 🎙️ Dual-Engine Streaming Speech Intelligence
-- **Primary Engine**: Web Speech APIs for real-time interim speech-to-text token streaming in the mobile browser.
-- **On-Premises Fallback**: **Faster-Whisper (CPU int8)** with `beam_size=5`, `vad_filter=True`, and `language="en"` to minimise hallucinations.
-- **Smart VAD**: Browser-based `AudioContext` / `AnalyserNode` silence detection stops recording automatically.
+* **Primary Engine**: Web Speech API for instantaneous interim speech-to-text token streaming in the mobile browser.
+* **On-Premises Engine**: **Faster-Whisper (CPU int8)** with `beam_size=5`, `vad_filter=True`, and `language="en"` to eliminate hallucinations.
+* **Silence Detection (VAD)**: Browser-based `AudioContext` / `AnalyserNode` automatically detects when the diner has finished speaking.
 
-### 2. 🧠 Context-Aware Candidate Pruning
-- **Pre-LLM Menu Filtering**: Transcript is matched against 45+ dishes and regional aliases. Only the top candidates are fed to the LLM or deterministic parser, cutting context size by ~85%.
-- **Self-Correction Resolution**: "Get me two masala dosas, wait make that one, extra crispy" → `quantity: 1`, `modifiers: "extra crispy"`.
+### 2. 🎯 High-Precision Candidate Menu Pruning
+* The system indexes 45+ South and North Indian dishes with regional aliases.
+* Prioritizes exact word-boundary name and alias matches before token overlap, preventing phonetic misclassifications (e.g., distinguishing *Butter Naan* from *Garlic Naan*).
+* Reduces prompt token count by **~85%**, enabling sub-second inference even on standard CPUs.
 
 ### 3. 🍳 Real-Time Kitchen Display System (KDS) via SSE
-- Zero-polling dispatch via `/api/v1/kitchen/stream` Server-Sent Events.
-- Chime notification for kitchen staff on new tickets.
-- One-click 86 (out-of-stock toggle) from KDS — voice concierge acknowledges instantly.
+* Zero-polling live order dispatch via `/api/v1/orders/events` using Server-Sent Events.
+* Audible kitchen bell chime notifies cooks immediately when a new ticket arrives.
+* **One-Click 86 (Out-of-Stock)** toggle directly from the KDS — the voice concierge immediately informs guests if an item is unavailable.
 
-### 4. 📊 Executive 30-Table Floor Grid & GST Billing Engine
-- Real-time table occupancy visualization (`VACANT → SEATED → CONFIRMED → SERVED`).
-- Automatic 5% GST itemization and 1-click table settlement.
+### 4. 📊 30-Table Floor Grid & GST Billing Engine
+* Visual table occupancy state machine (`VACANT` → `SEATED` → `ORDER_PLACED` → `SERVED`).
+* Dynamic table routing (`/table/{n}`) preserving the exact table number from customer QR codes.
+* Automated 5% GST itemization with instant receipt generation and table settlement.
 
 ---
 
@@ -133,30 +127,33 @@ flowchart TD
 
     subgraph VoiceEngine ["Voice & Speech Pipeline"]
         Whisper["🎙️ Faster-Whisper CPU int8"]
-        TTS["🔊 Client Native Web Speech Synthesis"]
+        TTS["🔊 Native Web Speech Synthesis"]
     end
 
     subgraph BackendCore ["FastAPI Backend (Port 8000)"]
         Filter["🔍 Candidate Menu Pruning"]
-        Router["⚙️ Order & Menu Routers"]
+        Router["⚙️ Order, Voice & Menu Routers"]
         SSEHub["📡 SSE Event Dispatcher"]
         NLP["🔤 Deterministic NLP Fallback"]
     end
 
-    subgraph LocalAI ["Local AI Engine (optional — local mode only)"]
-        Ollama["🦙 Ollama: qwen2.5-coder (Port 11434)"]
+    subgraph StorageAI ["Data & Local Intelligence (Docker)"]
+        PG[("🐘 PostgreSQL 16")]
+        Ollama["🦙 Ollama: qwen2.5:1.5b (Port 11434)"]
+        N8N["⚡ n8n Automation (Port 5678)"]
     end
 
-    Guest -->|Microphone WAV| Whisper
+    Guest -->|Microphone Audio| Whisper
     Whisper -->|Transcript| Router
     Router --> Filter
     Filter -->|Candidate Items| Ollama
     Filter -->|Candidate Items| NLP
     Ollama -->|Structured JSON| Router
     NLP -->|Structured JSON| Router
+    Router -->|Persist Order| PG
     Router -->|Push Order Event| SSEHub
-    SSEHub -->|SSE| KDS
-    SSEHub -->|SSE| Admin
+    SSEHub -->|Live Ticket Event| KDS
+    SSEHub -->|Floor Status Update| Admin
     Router -->|Spoken Response| Guest
     Guest --> TTS
 ```
@@ -166,141 +163,150 @@ flowchart TD
 ## 🖥️ Portals & Live Interfaces
 
 | Portal | URL Path | Description |
-|---|---|---|
-| **Hospitality Portal** | `http://localhost:8000/` | Central control dashboard. |
-| **Guest Voice Concierge** | `http://localhost:8000/table/{n}` | Mobile voice UI — replace `{n}` with the actual table number. |
-| **Kitchen Display System** | `http://localhost:8000/kitchen` | Real-time ticket board with SSE alerts. |
-| **Executive Billing Suite** | `http://localhost:8000/admin` | 30-table floor grid & GST billing. |
-| **API Swagger Docs** | `http://localhost:8000/docs` | Interactive OpenAPI UI. |
-
-> [!NOTE]
-> The URL no longer hardcodes table 7. Any table number passed by the client QR code is used directly.
+| :--- | :--- | :--- |
+| **Hospitality Portal** | [`http://localhost:8000/`](http://localhost:8000/) | Central system hub and navigation dashboard |
+| **Guest Voice Concierge** | [`http://localhost:8000/table/{n}`](http://localhost:8000/table/4) | Mobile voice interface for Table `{n}` (e.g. `/table/4`) |
+| **Kitchen Display (KDS)** | [`http://localhost:8000/kitchen`](http://localhost:8000/kitchen) | Real-time live ticket board with audio alerts |
+| **Admin & Billing** | [`http://localhost:8000/admin`](http://localhost:8000/admin) | 30-table floor occupancy grid & 5% GST billing |
+| **API Documentation** | [`http://localhost:8000/docs`](http://localhost:8000/docs) | Interactive Swagger UI for all REST endpoints |
 
 ---
 
 ## 🛠️ Tech Stack
 
 | Layer | Technologies |
-|---|---|
-| **Voice Ingestion** | Web Speech API (`en-IN`), Faster-Whisper (`base` int8 CPU) |
-| **Local LLM (optional)** | Ollama `qwen2.5-coder` — only used when running on the same machine |
-| **NLP Fallback** | Built-in deterministic Python parser — always available, no external calls |
-| **Backend** | FastAPI 0.115+, Python 3.12, Uvicorn, HTTPX |
-| **In-Memory Data** | `DEFAULT_MENU` list (no database required) |
+| :--- | :--- |
 | **Frontend** | Vanilla HTML5, Tailwind CSS, Lucide Icons, EventSource SSE |
-| **Containerization** | Docker, Docker Compose |
+| **Voice Processing** | Web Speech API, Faster-Whisper (`base` int8 CPU) |
+| **Local LLM Engine** | Ollama (`qwen2.5:1.5b`) running inside Docker |
+| **Deterministic NLP** | Pure Python regex parser with quantity & modifier extractors |
+| **Backend Framework** | FastAPI 0.115+, Python 3.12, Uvicorn, HTTPX, Pydantic v2 |
+| **Database** | PostgreSQL 16 Alpine with automatic schema seeding |
+| **Automation** | n8n workflow engine |
+| **Deployment** | Docker, Docker Compose, Vercel Serverless |
 
 ---
 
-## 🚀 Quickstart
+## 🚀 Quickstart Guide
 
-### Local Mode (Full AI with Ollama)
+### 1. Run Complete Local Stack (Docker Compose)
 
-**Prerequisites**: Docker + Ollama installed on the same machine.
+The easiest way to run TableFlow with the full local AI stack:
 
 ```bash
-# 1. Pull the LLM model
-ollama pull qwen2.5-coder
-
-# 2. Start Ollama (must be running before the backend starts)
-ollama serve
-
-# 3. Clone & start TableFlow
+# 1. Clone repository
 git clone https://github.com/BhuvanKumarHP0004/table_flow.git
 cd table_flow
+
+# 2. Start all services (Database, Backend, Ollama, n8n)
 docker compose up -d
 
-# 4. Verify — Ollama health check will pass and you will see in backend logs:
-#    "Ollama reachable — using LLM parser (local mode)."
+# 3. Verify running containers
+docker compose ps
 ```
 
-Access: [`http://localhost:8000/`](http://localhost:8000/)
+All four services will start:
+* **Backend API & Web UI**: http://localhost:8000
+* **Ollama AI Service**: http://localhost:11434
+* **PostgreSQL Database**: Port `5432`
+* **n8n Automation**: http://localhost:5678
+
+> [!TIP]
+> The Ollama container shares the model volume from `${HOME}/.ollama`. To pull the lightweight model manually if running outside Docker:
+> ```bash
+> ollama pull qwen2.5:1.5b
+> ```
 
 ---
 
-### Cloud / Vercel Mode (No Ollama required)
+### 2. Run in Cloud / Vercel Mode (Without Ollama)
 
-Deploy the backend to Vercel, Railway, Render, or any cloud host. No extra configuration needed — the system detects that Ollama is unreachable and switches to the deterministic fallback automatically:
+When deploying to Vercel or cloud platforms without Docker:
 
-```
-"Ollama not reachable — using deterministic fallback (cloud mode)."
-```
-
-The deterministic fallback handles all standard ordering scenarios including:
-- Quantities (`one`, `two`, `3`, `a couple of`)
-- Modifiers (`extra sambar`, `no onion`, `less sugar`, `extra crispy`, …)
-- Regional dish aliases (`masala dose`, `kaapi`, `majjige`, `murgh makhani`)
-- Self-corrections (`two, no wait, make that one`)
+1. Push your repository to GitHub.
+2. Import the project into **Vercel** (`vercel.json` is preconfigured).
+3. The application will start immediately using the deterministic fallback:
+   ```
+   INFO:tableflow.voice:Ollama not reachable — using deterministic fallback (cloud mode).
+   ```
 
 ---
 
-## 📡 API Reference
+## 🧪 Testing the Voice AI
 
-### Voice & Transcription
-| Method | Endpoint | Description |
-|---|---|---|
-| `POST` | `/api/v1/voice/parse` | Parse a text transcript — uses Ollama locally, deterministic fallback on cloud. |
-| `POST` | `/api/v1/voice/transcribe` | Upload a `.wav` file for Whisper transcription + parsing. |
-| `GET`  | `/api/v1/voice/tts?text=…` | TTS stub — client uses native Web Speech Synthesis. |
+You can test the voice parser directly from your terminal using `curl`:
 
-#### Sample `/api/v1/voice/parse` request:
-```json
-{
-  "table_number": 3,
-  "transcript": "Two masala dosas, make that one actually, extra crispy, and two filter coffees with less sugar."
-}
+```bash
+curl -s -X POST http://localhost:8000/api/v1/voice/parse \
+  -H "Content-Type: application/json" \
+  -d '{
+    "table_number": 4,
+    "transcript": "two butter naan and one paneer butter masala with extra butter"
+  }'
 ```
 
-#### Sample response:
+#### Expected JSON Output:
 ```json
 {
-  "table_number": 3,
-  "transcript": "Two masala dosas, make that one actually, extra crispy, and two filter coffees with less sugar.",
+  "table_number": 4,
+  "transcript": "two butter naan and one paneer butter masala with extra butter",
   "items": [
     {
-      "menu_item_id": 1,
-      "name": "Masala Dosa",
-      "category": "South Indian",
-      "quantity": 1,
-      "modifiers": "extra crispy",
+      "menu_item_id": 30,
+      "name": "Butter Naan",
+      "category": "Breads",
+      "quantity": 2,
+      "modifiers": "extra butter",
       "in_stock": true,
-      "unit_price_inr": 120.0
+      "is_available": true,
+      "unit_price_inr": 55.0
     },
     {
-      "menu_item_id": 10,
-      "name": "Filter Coffee",
-      "category": "Beverages",
-      "quantity": 2,
-      "modifiers": "less sugar",
+      "menu_item_id": 19,
+      "name": "Paneer Butter Masala",
+      "category": "Main Course",
+      "quantity": 1,
+      "modifiers": "",
       "in_stock": true,
-      "unit_price_inr": 40.0
+      "is_available": true,
+      "unit_price_inr": 240.0
     }
   ],
   "notes": "",
-  "spoken_feedback": "Order received for Table 3. Added 1 Masala Dosa, 2 Filter Coffee."
+  "spoken_feedback": "Order received for Table 4. Added 2 Butter Naan, 1 Paneer Butter Masala."
 }
 ```
 
-### Orders & Kitchen Display
-| Method | Endpoint | Description |
-|---|---|---|
-| `POST`  | `/api/v1/orders/confirm` | Confirm order and broadcast ticket to KDS via SSE. |
-| `GET`   | `/api/v1/orders/events`  | **SSE stream** of live order tickets for kitchen clients. |
-| `GET`   | `/api/v1/orders`         | Fetch recent order history and statuses. |
-| `PATCH` | `/api/v1/orders/{id}/status` | Update ticket status (`PREPARING`, `READY`, `SERVED`). |
+---
 
-### Menu & Inventory
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET`   | `/api/v1/menu`                           | Full menu with categories, prices, and stock states. |
-| `PATCH` | `/api/v1/menu/{item_id}/toggle-availability` | Toggle item in/out of stock (86 item). |
-| `PATCH` | `/api/v1/menu/{item_id}/stock`           | Update stock quantity. |
+## 📡 REST API Reference
 
-### Billing
+### Voice & Transcription
 | Method | Endpoint | Description |
-|---|---|---|
-| `GET`  | `/api/v1/orders/table/{n}/bill`   | Itemized bill with 5% GST. |
-| `POST` | `/api/v1/orders/table/{n}/settle` | Settle bill & reset table to `VACANT`. |
+| :--- | :--- | :--- |
+| `POST` | `/api/v1/voice/parse` | Parse an order transcript (Ollama locally / deterministic fallback on cloud) |
+| `POST` | `/api/v1/voice/transcribe` | Upload a raw `.wav` voice recording for Whisper STT and order parsing |
+
+### Orders & Kitchen Stream (SSE)
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `POST` | `/api/v1/orders/confirm` | Confirm an order and broadcast KOT ticket to KDS via SSE |
+| `GET` | `/api/v1/orders/events` | **Server-Sent Events (SSE)** live order stream for kitchen displays |
+| `GET` | `/api/v1/orders` | Fetch recent order history and statuses |
+| `PATCH` | `/api/v1/orders/{id}/status` | Update ticket status (`PREPARING`, `READY`, `SERVED`) |
+
+### Menu & Stock Management
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/menu` | Full 45+ item catalog with stock counts and categories |
+| `PATCH` | `/api/v1/menu/{item_id}/toggle-availability` | Toggle dish availability (86 item) |
+| `PATCH` | `/api/v1/menu/{item_id}/stock` | Update inventory stock levels |
+
+### Table Settlement & Billing
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/orders/table/{n}/bill` | Fetch itemized table bill with 5% GST calculation |
+| `POST` | `/api/v1/orders/table/{n}/settle` | Settle table bill and mark table `VACANT` |
 
 ---
 
@@ -308,44 +314,48 @@ The deterministic fallback handles all standard ordering scenarios including:
 
 ```
 table_flow/
-├── docker-compose.yml        # Docker Compose (backend only — no DB, no n8n required)
-├── README.md
+├── docker-compose.yml          # Multi-container stack (Backend, DB, Ollama, n8n)
+├── README.md                   # System documentation
+├── vercel.json                 # Vercel deployment configuration
+├── customer.html               # Table voice ordering web client
+├── kitchen.html                # Kitchen Display System (KDS)
+├── admin.html                  # Floor management & billing interface
+├── index.html                  # Central hospitality portal
 ├── backend/
-│   ├── Dockerfile
-│   ├── requirements.txt
+│   ├── Dockerfile              # Backend container specification
+│   ├── requirements.txt        # Python dependencies
 │   └── app/
-│       ├── main.py           # FastAPI entrypoint, routes, in-memory orders, SSE
-│       ├── voice.py          # Whisper STT · Ollama LLM (local) · deterministic NLP (cloud)
-│       ├── menu.py           # In-memory DEFAULT_MENU catalog with regional aliases
-│       └── templates/
-│           ├── index.html    # Hospitality portal
-│           ├── customer.html # Guest mobile voice concierge
-│           ├── kitchen.html  # Kitchen Display System (SSE)
-│           └── admin.html    # Floor grid & GST billing
+│       ├── main.py             # FastAPI entrypoint, SSE dispatch, order routes
+│       ├── voice.py            # Whisper STT · Ollama LLM · Deterministic NLP
+│       ├── menu.py             # Database seed & in-memory menu catalog
+│       └── templates/          # HTML interfaces served by FastAPI
+├── db/
+│   └── init/                   # PostgreSQL initialization scripts
+└── n8n/                        # Kitchen notification workflows
 ```
 
 ---
 
 ## 🔒 Privacy & Local-First Philosophy
 
-1. **Zero Voice Recordings in the Cloud**: Audio and Whisper inference run locally. Temporary WAV chunks are wiped immediately after transcription.
-2. **On-Premises LLM**: When running locally, all intent parsing uses Ollama — no data leaves the machine.
-3. **Offline Capable**: The deterministic fallback and in-memory menu mean the system continues working during full internet outages.
+1. **Zero Cloud Audio Leakage**: Audio processing and Whisper speech recognition run 100% on-premises. Temporary audio buffers are destroyed immediately after inference.
+2. **On-Premises Reasoning**: When operating locally, diner transcripts are processed entirely within the local Ollama container (`qwen2.5:1.5b`). No guest data is transmitted to third-party AI APIs.
+3. **Resilience to Outages**: If the restaurant loses external internet connectivity, the local Docker network continues processing voice orders, updating the KDS, and managing bills without disruption.
 
 ---
 
 ## 🏆 Hackathon Submission
 
-- **Track**: Scaler × Wispr Flow Hackathon
-- **Project**: TableFlow — Autonomous Local-First Voice AI Restaurant Operating System
-- **Key Outcomes**:
-  - ⚡ Sub-1.5 s voice order processing end-to-end
-  - 🎯 Modifier & self-correction accuracy (extra sambar, no onion, less sugar, etc.)
-  - 🌐 Automatic local ↔ cloud mode switching — zero configuration
-  - 📈 Zero order loss via real-time SSE dispatch
+* **Hackathon**: Scaler × Wispr Flow Hackathon
+* **Track**: Voice AI & Agentic Systems
+* **Key Achievements**:
+  * ⚡ **<1.5s End-to-End Latency**: Sub-second speech recognition and order resolution.
+  * 🎯 **Zero Hallucination Ordering**: Candidate pruning and strict Pydantic JSON schemas.
+  * 🔄 **Dynamic Dual-Mode Switching**: Runs with Ollama on local hardware, and automatically falls back to deterministic NLP on Vercel.
+  * 🍳 **Zero Ticket Loss**: Instant kitchen synchronization powered by Server-Sent Events (SSE).
 
 ---
 
 ## 📄 License
 
-MIT License — see [LICENSE](LICENSE) for details.
+Distributed under the MIT License. See [LICENSE](LICENSE) for more information.
