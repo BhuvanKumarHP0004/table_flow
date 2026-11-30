@@ -1,18 +1,61 @@
-import json, os, tempfile, re, logging, io
-from fastapi import APIRouter, File, Form, UploadFile, HTTPException, Response
-from fastapi.responses import StreamingResponse
+import os
+import re
+import tempfile
+import logging
+
+from fastapi import APIRouter, File, Form, UploadFile, Response
 from pydantic import BaseModel, Field
 from faster_whisper import WhisperModel
-import httpx, psycopg
-from menu import get_active_menu
+import httpx
+
+from menu import DEFAULT_MENU
 
 logger = logging.getLogger("tableflow.voice")
 
 router = APIRouter()
-DB_URL = os.environ.get("DATABASE_URL", "postgresql://tableflow:tableflow_local_pass@db:5432/tableflow")
-OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://host.docker.internal:11434")
+
+# ---------------------------------------------------------------------------
+# Configuration
+#
+# LOCAL (single-machine) mode
+#   - OLLAMA_URL is set (default: http://host.docker.internal:11434)
+#   - _ollama_available() returns True
+#   - Every order goes through the Ollama LLM for accurate natural-language
+#     understanding, modifier extraction, and conversational replies.
+#
+# CLOUD / VERCEL mode
+#   - Ollama does not exist in a Vercel serverless environment.
+#   - _ollama_available() returns False in <2 s.
+#   - The deterministic NLP fallback kicks in automatically — no errors,
+#     no timeouts, full order processing.
+#
+# To force cloud mode locally (for testing): set OLLAMA_URL=""
+# ---------------------------------------------------------------------------
+
+OLLAMA_URL   = os.environ.get("OLLAMA_URL",   "http://host.docker.internal:11434")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5-coder:latest")
 WHISPER_SIZE = os.environ.get("WHISPER_MODEL", "base")
+
+
+def _ollama_available() -> bool:
+    """
+    Ping the Ollama health endpoint (2-second timeout).
+    Returns True  → running locally  → use LLM parser.
+    Returns False → cloud / no Ollama → use deterministic fallback.
+    """
+    if not OLLAMA_URL:
+        return False
+    try:
+        with httpx.Client(timeout=2.0) as client:
+            r = client.get(f"{OLLAMA_URL}/api/tags")
+            return r.status_code < 400
+    except Exception:
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Whisper (loaded once at startup)
+# ---------------------------------------------------------------------------
 
 whisper_model = WhisperModel(WHISPER_SIZE, device="cpu", compute_type="int8")
 
@@ -25,18 +68,39 @@ WHISPER_PROMPT_HINT = (
     "Butter Chicken, Chicken Biryani, Veg Biryani, Jeera Rice, Curd Rice."
 )
 
+
+# ---------------------------------------------------------------------------
+# Pydantic models
+# ---------------------------------------------------------------------------
+
 class VoiceRequest(BaseModel):
     table_number: int
     transcript: str
 
+
 class ParsedLine(BaseModel):
     menu_item_id: int = Field(description="Matched ID from the provided candidate menu.")
-    quantity: int = Field(description="Final resolved quantity after any self-corrections.")
-    modifiers: str = Field(default="", description="Preparation notes like extra chutney or less sugar. Do not include self-correction or change-of-mind phrases.")
+    quantity: int     = Field(description="Final resolved quantity after any self-corrections.")
+    modifiers: str    = Field(
+        default="",
+        description=(
+            "Preparation notes like extra chutney or less sugar. "
+            "Do not include self-correction or change-of-mind phrases."
+        ),
+    )
+
 
 class ParsedOrder(BaseModel):
     items: list[ParsedLine] = Field(default_factory=list)
-    notes: str = Field(default="", description="Unmatched items, clarifications, or empty if all matched.")
+    notes: str = Field(
+        default="",
+        description="Unmatched items, clarifications, or empty if all matched.",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
 
 def _clean_json_markdown(text: str) -> str:
     text = text.strip()
@@ -45,30 +109,32 @@ def _clean_json_markdown(text: str) -> str:
         if match:
             return match.group(1).strip()
         lines = text.splitlines()
-        return "\n".join(lines[1:-1] if lines[-1].strip().startswith("```") else lines[1:]).strip()
+        return "\n".join(
+            lines[1:-1] if lines[-1].strip().startswith("```") else lines[1:]
+        ).strip()
     return text
+
 
 def _select_candidate_menu(transcript: str, all_items: list) -> list:
     """
-    Candidate selection from the active menu before querying Ollama:
-    Filters the 45+ item catalog down to the specific relevant candidates
-    based on keywords and regional aliases in the customer transcript.
-    This guarantees lightning-fast LLM inference and prevents hallucinated matches.
+    Filter the full 45+ item catalog down to dishes that likely appear in
+    the transcript. This shrinks the LLM prompt by ~85 % and prevents
+    hallucinated matches.
     """
     t_lower = transcript.lower()
-    words = set(re.findall(r"\b\w+\b", t_lower))
-    candidates = []
-    seen_ids = set()
+    words   = set(re.findall(r"\b\w+\b", t_lower))
+    candidates: list = []
+    seen_ids:   set  = set()
 
     for item in all_items:
-        item_id = item["id"]
+        item_id   = item["id"]
         item_name = item["name"].lower()
-        aliases = [a.lower() for a in item.get("aliases", [])]
+        aliases   = [a.lower() for a in item.get("aliases", [])]
 
-        # 1. Alias exact match
+        # 1. Alias substring match
         matched = False
         for a in aliases:
-            if a in t_lower:
+            if a in t_lower and item_id not in seen_ids:
                 candidates.append(item)
                 seen_ids.add(item_id)
                 matched = True
@@ -76,30 +142,112 @@ def _select_candidate_menu(transcript: str, all_items: list) -> list:
         if matched:
             continue
 
-        # 2. Item full name substring match
-        if item_name in t_lower:
+        # 2. Full item-name substring match
+        if item_name in t_lower and item_id not in seen_ids:
             candidates.append(item)
             seen_ids.add(item_id)
             continue
 
-        # 3. Guard against confusing non-veg Butter Chicken with buttermilk or butter
+        # 3. Guard: don't match Butter Chicken on "butter" / "buttermilk" alone
         if "chicken" in item_name and "chicken" not in words and "murgh" not in words:
             continue
 
-        # 4. Token match for distinctive dish words
+        # 4. Token overlap on distinctive words
         name_tokens = set(re.findall(r"\b\w+\b", item_name))
-        skip_tokens = {"veg", "curry", "masala", "special", "roast", "rice", "plate", "hot", "cold", "sweet", "butter", "milk"}
-        meaningful = name_tokens - skip_tokens
-
-        if meaningful & words:
+        skip_tokens = {
+            "veg", "curry", "masala", "special", "roast", "rice", "plate",
+            "hot", "cold", "sweet", "butter", "milk",
+        }
+        if (name_tokens - skip_tokens) & words and item_id not in seen_ids:
             candidates.append(item)
             seen_ids.add(item_id)
 
-    # Fallback to popular items if transcript is conversational or unspecific
-    if not candidates:
-        return all_items[:10]
+    return candidates if candidates else all_items[:10]
 
-    return candidates
+
+# Modifier list — ordered longest-first so multi-word phrases match before
+# their component words (e.g. "extra sambar" before "sambar").
+_KNOWN_MODIFIERS = [
+    "extra sambar",   "no sambar",   "less sambar",
+    "extra chutney",  "no chutney",
+    "extra sugar",    "less sugar",  "no sugar",
+    "extra spicy",    "less spicy",  "not spicy",   "no spice",
+    "extra butter",   "no butter",   "less butter",
+    "extra crispy",   "crispy",
+    "extra onion",    "no onion",
+    "extra cheese",   "no cheese",
+    "extra sauce",    "no sauce",
+    "well done",      "half done",
+    "mild",           "spicy",
+]
+
+
+def _extract_modifier(text: str) -> str:
+    """Return the first recognised modifier found in `text`, or ''."""
+    for m in _KNOWN_MODIFIERS:
+        if re.search(r"\b" + re.escape(m) + r"\b", text):
+            return m
+    return ""
+
+
+# ---------------------------------------------------------------------------
+# Deterministic NLP fallback (used when Ollama is unreachable)
+# ---------------------------------------------------------------------------
+
+def _deterministic_parse(transcript: str, candidate_menu: list) -> ParsedOrder:
+    num_map = {
+        "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+        "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+        "a": 1, "an": 1, "single": 1, "double": 2, "couple": 2,
+    }
+
+    t_lower = transcript.lower()
+    lines: list[ParsedLine] = []
+    # Sort by name length desc so longer / more specific names match first
+    sorted_candidates = sorted(candidate_menu, key=lambda x: len(x["name"]), reverse=True)
+
+    for item in sorted_candidates:
+        names = [item["name"].lower()] + [a.lower() for a in item.get("aliases", [])]
+        for alias in names:
+            # Skip chicken aliases unless transcript mentions chicken/murgh
+            if "chicken" in alias and "chicken" not in t_lower and "murgh" not in t_lower:
+                continue
+            if re.search(r"\b" + re.escape(alias) + r"(?:s|es)?\b", t_lower):
+                idx       = t_lower.find(alias)
+                pre_slice = t_lower[max(0, idx - 50) : idx]
+                tokens    = re.findall(r"\b\w+\b", pre_slice)
+
+                # Quantity — look backwards from the item mention
+                qty = 1
+                for tok in reversed(tokens):
+                    if tok.isdigit():
+                        qty = int(tok)
+                        break
+                    if tok in num_map:
+                        qty = num_map[tok]
+                        break
+
+                # Modifier — search a window around the item mention
+                window = t_lower[max(0, idx - 50) : idx + len(alias) + 60]
+                mod = _extract_modifier(window)
+
+                if not any(pl.menu_item_id == item["id"] for pl in lines):
+                    lines.append(
+                        ParsedLine(
+                            menu_item_id=item["id"],
+                            quantity=max(qty, 1),
+                            modifiers=mod,
+                        )
+                    )
+                break  # stop checking other aliases for this item
+
+    notes = "" if lines else "Item not matched in active catalog"
+    return ParsedOrder(items=lines, notes=notes)
+
+
+# ---------------------------------------------------------------------------
+# Voice parse endpoint
+# ---------------------------------------------------------------------------
 
 @router.post("/api/v1/voice/parse")
 def parse_voice(req: VoiceRequest):
@@ -108,18 +256,19 @@ def parse_voice(req: VoiceRequest):
             "table_number": req.table_number,
             "transcript": "",
             "items": [],
-            "notes": "No order received."
+            "notes": "No order received.",
         }
 
-    # Fetch live menu from database
-    full_menu = get_active_menu(DB_URL)
+    full_menu      = DEFAULT_MENU
     candidate_menu = _select_candidate_menu(req.transcript, full_menu)
 
-    # Format candidates compactly for prompt
+    # Build LLM prompt (used only when Ollama is available)
     candidate_lines = []
     for c in candidate_menu:
         alias_str = ", ".join(c.get("aliases", []))
-        candidate_lines.append(f"ID {c['id']}: {c['name']} ({c['category']}) - Aliases: [{alias_str}]")
+        candidate_lines.append(
+            f"ID {c['id']}: {c['name']} ({c['category']}) - Aliases: [{alias_str}]"
+        )
     candidate_text = "\n".join(candidate_lines)
 
     prompt = (
@@ -128,130 +277,142 @@ def parse_voice(req: VoiceRequest):
         f"{candidate_text}\n\n"
         "STRICT MATCHING RULES:\n"
         "1. Map each ordered item to its exact ID from the candidate list.\n"
-        "2. Handle self-corrections accurately (always use the final requested quantity and item, e.g. 'two, no make that one' -> 1).\n"
-        "3. `modifiers` must contain ONLY custom preparation notes (e.g. 'less sugar', 'extra spicy', 'crispy', 'no onion'). Leave empty (\"\") if no preparation customization is requested. Do NOT put item names or change-of-mind phrases in `modifiers`.\n"
-        "4. If an item requested by the customer is not in the candidate list or unavailable, place its name in `notes`.\n"
-        "5. Output valid JSON strictly conforming to the requested schema.\n\n"
+        "2. Handle self-corrections (e.g. 'two, no make that one' → quantity 1).\n"
+        "3. `modifiers` = ONLY preparation notes (less sugar, extra sambar, crispy, "
+        "no onion). Leave empty string if none requested.\n"
+        "4. If an item is not in the list, put its name in `notes`.\n"
+        "5. If the customer asks something unrelated to ordering (e.g. 'what is the "
+        "wifi password?'), set `notes` to a polite reply and `items` to [].\n"
+        "6. Output valid JSON matching the schema exactly.\n\n"
         f"Customer Transcript: \"{req.transcript}\""
     )
 
-    parsed = None
-    last_error = None
+    parsed: ParsedOrder | None = None
 
-    try:
-        with httpx.Client(timeout=180.0) as client:
-            r = client.post(
-                f"{OLLAMA_URL}/api/chat",
-                json={
-                    "model": OLLAMA_MODEL,
-                    "messages": [{"role": "user", "content": prompt}],
-                    "stream": False,
-                    "format": ParsedOrder.model_json_schema(),
-                    "options": {"temperature": 0, "num_predict": 180, "num_ctx": 2048},
-                },
-            )
-            r.raise_for_status()
-            content = _clean_json_markdown(r.json()["message"]["content"])
-            parsed = ParsedOrder.model_validate_json(content)
-    except Exception as e:
-        last_error = e
-        logger.warning(f"Ollama local parsing error: {e}")
+    # ------------------------------------------------------------------ #
+    #  LOCAL mode — Ollama is running on the same machine                 #
+    #  The health check takes ≤2 s and confirms the server is up.         #
+    # ------------------------------------------------------------------ #
+    if _ollama_available():
+        logger.info("Ollama reachable — using LLM parser (local mode).")
+        try:
+            with httpx.Client(timeout=180.0) as client:
+                r = client.post(
+                    f"{OLLAMA_URL}/api/chat",
+                    json={
+                        "model":   OLLAMA_MODEL,
+                        "messages": [{"role": "user", "content": prompt}],
+                        "stream":   False,
+                        "format":   ParsedOrder.model_json_schema(),
+                        "options":  {
+                            "temperature": 0,
+                            "num_predict": 256,
+                            "num_ctx":     2048,
+                        },
+                    },
+                )
+                r.raise_for_status()
+                content = _clean_json_markdown(r.json()["message"]["content"])
+                parsed  = ParsedOrder.model_validate_json(content)
+                logger.info("Ollama parsed order successfully.")
+        except Exception as exc:
+            logger.warning(f"Ollama error — falling back to deterministic parser: {exc}")
+            parsed = None
+
+    # ------------------------------------------------------------------ #
+    #  CLOUD / VERCEL mode — Ollama is not available                      #
+    #  Deterministic NLP runs in-process with zero external dependencies. #
+    # ------------------------------------------------------------------ #
+    else:
+        logger.info("Ollama not reachable — using deterministic fallback (cloud mode).")
 
     if parsed is None:
-        logger.info(f"Ollama unavailable ({last_error}). Using deterministic candidate NLP fallback.")
-        num_map = {
-            "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
-            "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
-            "a": 1, "an": 1, "single": 1, "double": 2, "couple": 2
-        }
-        lines = []
-        t_lower = req.transcript.lower()
-        sorted_candidates = sorted(candidate_menu, key=lambda x: len(x["name"]), reverse=True)
-        for item in sorted_candidates:
-            names = [item["name"].lower()] + [a.lower() for a in item.get("aliases", [])]
-            for alias in names:
-                if "chicken" in alias and "chicken" not in t_lower and "murgh" not in t_lower:
-                    continue
-                if re.search(r"\b" + re.escape(alias) + r"(?:s|es)?\b", t_lower):
-                    idx = t_lower.find(alias)
-                    pre_slice = t_lower[max(0, idx - 40):idx]
-                    tokens = re.findall(r"\b\w+\b", pre_slice)
-                    qty = 1
-                    for tok in reversed(tokens):
-                        if tok.isdigit():
-                            qty = int(tok)
-                            break
-                        if tok in num_map:
-                            qty = num_map[tok]
-                            break
-                    mod = ""
-                    for m in ["extra crispy", "crispy", "less sugar", "no sugar", "extra spicy", "spicy", "mild", "extra butter"]:
-                        if m in t_lower:
-                            mod = m
-                            break
-                    if not any(l.menu_item_id == item["id"] for l in lines):
-                        lines.append(ParsedLine(menu_item_id=item["id"], quantity=qty if qty > 0 else 1, modifiers=mod))
-                    break
-        parsed = ParsedOrder(items=lines, notes="" if lines else "Item not matched in active catalog")
+        parsed = _deterministic_parse(req.transcript, candidate_menu)
 
+    # Enrich with stock info from in-memory menu
     stock_map = {m["id"]: m for m in full_menu}
-    enriched = []
+    enriched:  list = []
 
-    for i in parsed.items:
-        if i.menu_item_id in stock_map:
-            item_data = stock_map[i.menu_item_id]
-            is_item_avail = bool(item_data.get("is_available", True)) and (item_data.get("stock_qty", 0) >= i.quantity)
-            enriched.append({
-                "menu_item_id": i.menu_item_id,
-                "name": item_data["name"],
-                "category": item_data["category"],
-                "quantity": i.quantity,
-                "modifiers": i.modifiers,
-                "in_stock": is_item_avail,
-                "is_available": item_data.get("is_available", True),
-                "unit_price_inr": item_data["price_inr"],
-            })
+    for line in parsed.items:
+        if line.menu_item_id not in stock_map:
+            continue
+        item_data = stock_map[line.menu_item_id]
+        in_stock  = (
+            bool(item_data.get("is_available", True))
+            and item_data.get("stock_qty", 0) >= line.quantity
+        )
+        enriched.append({
+            "menu_item_id":   line.menu_item_id,
+            "name":           item_data["name"],
+            "category":       item_data["category"],
+            "quantity":       line.quantity,
+            "modifiers":      line.modifiers,
+            "in_stock":       in_stock,
+            "is_available":   item_data.get("is_available", True),
+            "unit_price_inr": item_data["price_inr"],
+        })
 
-    avail_items = [f"{i['quantity']} {i['name']}" for i in enriched if i["in_stock"]]
-    unavail_items = [i["name"] for i in enriched if not i["in_stock"]]
+    avail_items   = [f"{i['quantity']} {i['name']}" for i in enriched if     i["in_stock"]]
+    unavail_items = [                    i["name"]   for i in enriched if not i["in_stock"]]
+
+    # Always use the table number sent by the client — never hardcode
+    tbl = req.table_number
 
     if avail_items and not unavail_items:
-        feedback = f"Order received for Table {req.table_number}. Added {', '.join(avail_items)}."
+        feedback = f"Order received for Table {tbl}. Added {', '.join(avail_items)}."
     elif avail_items and unavail_items:
-        feedback = f"Added {', '.join(avail_items)} for Table {req.table_number}. Please note: {', '.join(unavail_items)} is currently not available right now."
+        feedback = (
+            f"Added {', '.join(avail_items)} for Table {tbl}. "
+            f"Please note: {', '.join(unavail_items)} is currently not available."
+        )
     elif unavail_items:
-        feedback = f"Sorry Table {req.table_number}, {', '.join(unavail_items)} is currently out of stock and not available right now."
+        feedback = f"Sorry Table {tbl}, {', '.join(unavail_items)} is currently out of stock."
     else:
-        feedback = "I did not recognize any items from the menu. Please order again."
+        feedback = "I did not recognise any items from the menu. Could you please repeat your order?"
 
     if parsed.notes and parsed.notes.strip():
-        feedback += f" Also, {parsed.notes.strip()} is not available on our menu."
+        feedback += f" Also noted: {parsed.notes.strip()}"
 
     return {
-        "table_number": req.table_number,
-        "transcript": req.transcript,
-        "items": enriched,
-        "notes": parsed.notes,
-        "spoken_feedback": feedback
+        "table_number":    req.table_number,
+        "transcript":      req.transcript,
+        "items":           enriched,
+        "notes":           parsed.notes,
+        "spoken_feedback": feedback,
     }
 
+
+# ---------------------------------------------------------------------------
+# Audio transcription endpoint
+# ---------------------------------------------------------------------------
+
 @router.post("/api/v1/voice/transcribe")
-async def transcribe_and_parse(table_number: int = Form(...), audio: UploadFile = File(...)):
+async def transcribe_and_parse(
+    table_number: int      = Form(...),
+    audio:        UploadFile = File(...),
+):
     suffix = os.path.splitext(audio.filename or "audio.wav")[1] or ".wav"
     with tempfile.NamedTemporaryFile(delete=True, suffix=suffix) as tmp:
         tmp.write(await audio.read())
         tmp.flush()
         segments, _ = whisper_model.transcribe(
             tmp.name,
-            beam_size=1,
-            best_of=1,
+            beam_size=5,          # higher beam = better accuracy
+            best_of=5,
             vad_filter=True,
-            initial_prompt=WHISPER_PROMPT_HINT
+            initial_prompt=WHISPER_PROMPT_HINT,
+            language="en",        # force English to minimise hallucinations
         )
         transcript = " ".join(seg.text.strip() for seg in segments).strip()
+
     return parse_voice(VoiceRequest(table_number=table_number, transcript=transcript))
+
+
+# ---------------------------------------------------------------------------
+# TTS stub (client uses native Web Speech Synthesis)
+# ---------------------------------------------------------------------------
 
 @router.get("/api/v1/voice/tts")
 def text_to_speech(text: str = "Order received."):
-    """100% offline feedback endpoint; client handles native speech synthesis."""
+    """Offline feedback stub — client handles native speech synthesis."""
     return Response(status_code=204)
