@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TableFlow • Restaurant Hospitality Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="/static/js/tailwind.js"></script>
+  <script src="/static/js/lucide.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['Cinzel', 'serif'],
+            sans: ['Plus Jakarta Sans', 'sans-serif'],
+          },
+          colors: {
+            gold: {
+              300: '#f6e08d',
+              400: '#ecd06f',
+              500: '#d4af37',
+              600: '#b89328',
+              700: '#8c6c19',
+            },
+            royal: {
+              900: '#14161f',
+              950: '#0b0c10',
+            }
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-royal-950 text-stone-200 min-h-screen flex flex-col font-sans antialiased">
+  
+  <header class="border-b border-gold-500/20 bg-royal-900/90 backdrop-blur px-6 py-4 flex items-center justify-between sticky top-0 z-50">
+    <div class="flex items-center space-x-3.5">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-gold-500 to-amber-700 flex items-center justify-center font-serif font-black text-royal-950 shadow-lg text-lg">TF</div>
+      <div>
+        <h1 class="text-sm font-serif font-bold text-stone-100 tracking-wider uppercase">TableFlow</h1>
+        <p class="text-[10px] text-stone-400">Local-First Voice AI Waiter & Hospitality OS</p>
+      </div>
+    </div>
+    <div class="flex items-center space-x-2 text-xs text-gold-400 bg-gold-500/10 border border-gold-500/30 px-3.5 py-1.5 rounded-full font-serif font-medium">
+      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+      All Dining Services Active
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-5xl w-full mx-auto p-6 md:p-10 space-y-10">
+    
+    <div class="text-center space-y-2 max-w-2xl mx-auto">
+      <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gold-500/10 border border-gold-500/30 text-[11px] font-serif text-gold-400 font-bold uppercase tracking-widest">
+        Hospitality Operations
+      </div>
+      <h2 class="text-3xl font-serif font-black text-stone-100 tracking-wide mt-2">Executive Hospitality Portal</h2>
+      <p class="text-xs text-stone-400 leading-relaxed">Experience hands-free AI voice concierge ordering for guests, real-time ticket execution for the kitchen, and complete billing management.</p>
+      
+      <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+        <a href="/pitch-deck.pdf" target="_blank" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-400 text-xs font-semibold transition shadow-md">
+          <i data-lucide="file-text" class="w-4 h-4"></i>
+          <span>Pitch Deck (PDF)</span>
+        </a>
+        <a href="/deck.html" target="_blank" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-600/20 hover:bg-purple-600/30 border border-purple-500/40 text-purple-300 text-xs font-semibold transition shadow-md">
+          <i data-lucide="presentation" class="w-4 h-4"></i>
+          <span>Executive Deck (Slides)</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- 3 Interfaces -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+      
+      <!-- Interface 1 -->
+      <div class="bg-royal-900/80 border border-gold-500/20 hover:border-gold-500/60 rounded-2xl p-6 flex flex-col justify-between space-y-5 shadow-2xl transition group backdrop-blur-sm">
+        <div class="space-y-3">
+          <div class="w-12 h-12 rounded-xl bg-gold-500/10 text-gold-400 border border-gold-500/30 flex items-center justify-center group-hover:scale-105 transition">
+            <i data-lucide="mic" class="w-6 h-6"></i>
+          </div>
+          <h3 class="text-base font-serif font-bold text-stone-100">Guest Voice Concierge</h3>
+          <p class="text-xs text-stone-400 leading-relaxed font-light">
+            QR table dining interface. Speaks back in a distinguished male voice with real-time dish availability, silence detection, and one-tap order submission.
+          </p>
+        </div>
+        <div class="space-y-2 pt-3 border-t border-gold-500/20">
+          <div class="flex items-center justify-between text-xs text-stone-400">
+            <span class="font-serif">Table Number:</span>
+            <select id="quickTableSelect" class="bg-royal-950 border border-gold-500/20 rounded-lg px-2.5 py-1 text-gold-300 font-mono text-xs">
+              <option value="1">Table #1</option>
+              <option value="4">Table #4</option>
+              <option value="7" selected>Table #7</option>
+              <option value="12">Table #12</option>
+              <option value="25">Table #25</option>
+              <option value="30">Table #30</option>
+            </select>
+          </div>
+          <button onclick="openTable()" class="w-full bg-gradient-to-r from-gold-500 to-amber-600 hover:from-gold-600 hover:to-amber-700 text-royal-950 font-bold py-2 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1.5 shadow-lg">
+            <span>Launch Table Experience</span>
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Interface 2 -->
+      <div class="bg-royal-900/80 border border-gold-500/20 hover:border-blue-500/60 rounded-2xl p-6 flex flex-col justify-between space-y-5 shadow-2xl transition group backdrop-blur-sm">
+        <div class="space-y-3">
+          <div class="w-12 h-12 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/30 flex items-center justify-center group-hover:scale-105 transition">
+            <i data-lucide="chef-hat" class="w-6 h-6"></i>
+          </div>
+          <h3 class="text-base font-serif font-bold text-stone-100">Chef's Pass & KDS</h3>
+          <p class="text-xs text-stone-400 leading-relaxed font-light">
+            Real-time SSE dispatch display for the kitchen brigade with audio chime alerts, cooking status workflows, and live out-of-stock toggles.
+          </p>
+        </div>
+        <div class="pt-3 border-t border-gold-500/20">
+          <a href="/kitchen" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold py-2 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1.5 shadow-lg">
+            <span>Open Kitchen Display</span>
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </a>
+        </div>
+      </div>
+
+      <!-- Interface 3 -->
+      <div class="bg-royal-900/80 border border-gold-500/20 hover:border-emerald-500/60 rounded-2xl p-6 flex flex-col justify-between space-y-5 shadow-2xl transition group backdrop-blur-sm">
+        <div class="space-y-3">
+          <div class="w-12 h-12 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 flex items-center justify-center group-hover:scale-105 transition">
+            <i data-lucide="landmark" class="w-6 h-6"></i>
+          </div>
+          <h3 class="text-base font-serif font-bold text-stone-100">Billing & Management</h3>
+          <p class="text-xs text-stone-400 leading-relaxed font-light">
+            Floor overview of Tables 1 to 30, live itemized GST tax invoices, settlement controls, and complete culinary catalog management.
+          </p>
+        </div>
+        <div class="pt-3 border-t border-gold-500/20">
+          <a href="/admin" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1.5 shadow-lg">
+            <span>Open Manager Suite</span>
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </a>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Architectural Footnote -->
+    <div class="bg-royal-900/40 border border-gold-500/10 rounded-2xl p-5 text-xs text-stone-400 space-y-2">
+      <div class="font-serif font-bold text-gold-400 uppercase tracking-widest text-[10px]">Architecture Specifications</div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 font-light">
+        <div>• <strong>Dual-Path Speech:</strong> Instant zero-latency streaming + Faster-Whisper fallback</div>
+        <div>• <strong>Database:</strong> Local PostgreSQL 16 (45+ culinary items, real-time availability)</div>
+        <div>• <strong>Intent Engine:</strong> Local Ollama with candidate pre-selection & strict item validation</div>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    lucide.createIcons();
+
+    function openTable() {
+      const table = document.getElementById("quickTableSelect").value;
+      window.location.href = `/table/${table}`;
+    }
+  </script>
+</body>
+</html>
