@@ -340,6 +340,15 @@ DEFAULT_MENU = [
     }
 ]
 
+# Ensure each menu item in DEFAULT_MENU has a unique ID and availability status
+for _idx, _item in enumerate(DEFAULT_MENU, start=1):
+    if "id" not in _item:
+        _item["id"] = _idx
+    if "is_available" not in _item:
+        _item["is_available"] = True
+    if "in_stock" not in _item:
+        _item["in_stock"] = _item.get("stock_qty", 0) > 0
+
 class MenuItemCreate(BaseModel):
     name: str = Field(..., description="Item name (e.g., Masala Dosa)")
     category: str = Field("General", description="Category (Beverages, South Indian, Fast Food, etc.)")

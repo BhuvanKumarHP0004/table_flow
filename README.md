@@ -38,14 +38,15 @@ When you run TableFlow on a **single local machine** (laptop, on-premises server
 | Step | What happens |
 |------|-------------|
 | Customer speaks | Whisper (CPU int8) transcribes audio locally |
-| `_ollama_available()` | Pings `http://host.docker.internal:11434/api/tags` — returns **True** in <2 s |
-| Order parsing | **Ollama (`qwen2.5-coder`)** processes the transcript with strict JSON schema enforcement |
+| `_ollama_available()` | Checks Ollama at `http://ollama:11434` (Docker) or `localhost:11434` / `host.docker.internal:11434` |
+| Order parsing | **Ollama (`qwen2.5:1.5b`)** processes the transcript with strict JSON schema enforcement |
+| Low-Latency Speed | Small, ultra-fast 1.5B model (~986MB) parses complex orders with sub-second CPU response |
 | Benefits | Handles ambiguous requests, non-menu questions, Hinglish dialects, complex self-corrections |
 
-**To use this mode:** simply have [Ollama](https://ollama.ai) running on your machine with the model pulled:
+**To use this mode:** Run with Docker Compose (includes Ollama) or on the host:
 ```bash
-ollama pull qwen2.5-coder
-ollama serve          # Ollama must be running before starting the backend
+# Pull the recommended low-latency small model (986MB):
+ollama pull qwen2.5:1.5b
 ```
 
 ---

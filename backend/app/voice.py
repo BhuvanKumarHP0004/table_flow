@@ -32,25 +32,49 @@ router = APIRouter()
 # To force cloud mode locally (for testing): set OLLAMA_URL=""
 # ---------------------------------------------------------------------------
 
-OLLAMA_URL   = os.environ.get("OLLAMA_URL",   "http://host.docker.internal:11434")
-OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5-coder:latest")
+OLLAMA_URL   = os.environ.get("OLLAMA_URL",   "http://ollama:11434")
+OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:1.5b")
 WHISPER_SIZE = os.environ.get("WHISPER_MODEL", "base")
 
 
-def _ollama_available() -> bool:
-    """
-    Ping the Ollama health endpoint (2-second timeout).
-    Returns True  → running locally  → use LLM parser.
-    Returns False → cloud / no Ollama → use deterministic fallback.
-    """
-    if not OLLAMA_URL:
+def _check_endpoint(url: str) -> bool:
+    if not url:
         return False
     try:
-        with httpx.Client(timeout=2.0) as client:
-            r = client.get(f"{OLLAMA_URL}/api/tags")
+        with httpx.Client(timeout=1.5) as client:
+            r = client.get(f"{url.rstrip('/')}/api/tags")
             return r.status_code < 400
     except Exception:
         return False
+
+
+def _get_active_ollama_url() -> str | None:
+    """
+    Finds the active Ollama endpoint.
+    Checks:
+    1. Configured OLLAMA_URL (e.g. http://ollama:11434 in docker)
+    2. http://localhost:11434 (if running directly on host)
+    3. http://host.docker.internal:11434 (if container connects to host)
+    Returns the active base URL, or None if Ollama is unreachable.
+    """
+    candidates = [
+        OLLAMA_URL,
+        "http://ollama:11434",
+        "http://localhost:11434",
+        "http://host.docker.internal:11434",
+    ]
+    seen = set()
+    for u in candidates:
+        if u and u not in seen:
+            seen.add(u)
+            if _check_endpoint(u):
+                return u.rstrip('/')
+    return None
+
+
+def _ollama_available() -> bool:
+    """Return True if any Ollama server endpoint is reachable."""
+    return _get_active_ollama_url() is not None
 
 
 # ---------------------------------------------------------------------------
@@ -279,10 +303,8 @@ def parse_voice(req: VoiceRequest):
         "1. Map each ordered item to its exact ID from the candidate list.\n"
         "2. Handle self-corrections (e.g. 'two, no make that one' → quantity 1).\n"
         "3. `modifiers` = ONLY preparation notes (less sugar, extra sambar, crispy, "
-        "no onion). Leave empty string if none requested.\n"
-        "4. If an item is not in the list, put its name in `notes`.\n"
-        "5. If the customer asks something unrelated to ordering (e.g. 'what is the "
-        "wifi password?'), set `notes` to a polite reply and `items` to [].\n"
+        "4. If an item requested by the customer is not in the candidate list or unavailable, place its name in `notes`. Otherwise leave `notes` as empty string (\"\"). Do NOT put pleasantries, greetings, or thank you messages in `notes`.\n"
+        "5. If the customer asks a question completely unrelated to ordering food (e.g. 'what is the wifi password?'), set `notes` to a helpful, polite reply and `items` to [].\n"
         "6. Output valid JSON matching the schema exactly.\n\n"
         f"Customer Transcript: \"{req.transcript}\""
     )
@@ -293,12 +315,13 @@ def parse_voice(req: VoiceRequest):
     #  LOCAL mode — Ollama is running on the same machine                 #
     #  The health check takes ≤2 s and confirms the server is up.         #
     # ------------------------------------------------------------------ #
-    if _ollama_available():
-        logger.info("Ollama reachable — using LLM parser (local mode).")
+    active_ollama = _get_active_ollama_url()
+    if active_ollama:
+        logger.info(f"Ollama reachable at {active_ollama} — using LLM parser ({OLLAMA_MODEL}).")
         try:
             with httpx.Client(timeout=180.0) as client:
                 r = client.post(
-                    f"{OLLAMA_URL}/api/chat",
+                    f"{active_ollama}/api/chat",
                     json={
                         "model":   OLLAMA_MODEL,
                         "messages": [{"role": "user", "content": prompt}],

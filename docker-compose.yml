@@ -20,6 +20,17 @@ services:
       timeout: 3s
       retries: 5
 
+  ollama:
+    image: ollama/ollama:latest
+    container_name: tableflow_ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+    networks:
+      - tableflow_net
+
   backend:
     build:
       context: ./backend
@@ -29,8 +40,8 @@ services:
     environment:
       DATABASE_URL: postgresql://tableflow:tableflow_local_pass@db:5432/tableflow
       WHISPER_MODEL: base
-      OLLAMA_URL: http://host.docker.internal:11434
-      OLLAMA_MODEL: qwen2.5-coder:latest
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: qwen2.5:1.5b
       N8N_WEBHOOK_URL: http://n8n:5678/webhook/kot-dispatch
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -71,6 +82,7 @@ volumes:
   pgdata:
   n8n_data:
   whisper_cache:
+  ollama_models:
 
 networks:
   tableflow_net:
