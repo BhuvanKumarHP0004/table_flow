@@ -92,8 +92,9 @@ def get_portal():
     with open(os.path.join(TEMPLATES_DIR, "index.html"), "r") as f:
         return f.read()
 
+@app.get("/table", response_class=HTMLResponse)
 @app.get("/table/{table_number}", response_class=HTMLResponse)
-def get_table_ui(table_number: int):
+def get_table_ui(table_number: int = 7):
     with open(os.path.join(TEMPLATES_DIR, "customer.html"), "r") as f:
         return f.read()
 
