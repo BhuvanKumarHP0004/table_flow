@@ -272,26 +272,75 @@
     async function loadOrders() {
       try {
         const res = await fetch("/api/v1/orders");
-        const data = await res.json();
-        allOrders = data.orders || [];
-        updateStats();
-        renderTablesGrid();
+        if (res.ok) {
+          const data = await res.json();
+          allOrders = data.orders || data || [];
+        }
       } catch (err) {
         console.error("Orders load error:", err);
       }
+      try {
+        const saved = JSON.parse(localStorage.getItem("tableflow_orders") || "[]");
+        saved.forEach(s => {
+          if (!allOrders.some(t => (t.id || t.order_id) === (s.id || s.order_id))) {
+            allOrders.unshift(s);
+          }
+        });
+      } catch (e) {}
+      updateStats();
+      renderTablesGrid();
     }
 
     async function loadMenu() {
       try {
         const res = await fetch("/api/v1/menu");
-        const data = await res.json();
-        allMenuItems = data.menu || [];
-        document.getElementById("statCatalogSize").innerText = `${allMenuItems.length} Dishes`;
-        renderMenuTable();
+        if (res.ok) {
+          const data = await res.json();
+          allMenuItems = data.menu || data || [];
+          document.getElementById("statCatalogSize").innerText = `${allMenuItems.length} Dishes`;
+          renderMenuTable();
+          return;
+        }
       } catch (err) {
         console.error("Menu load error:", err);
       }
+      try {
+        const res = await fetch("/static/menu.json");
+        if (res.ok) {
+          allMenuItems = await res.json();
+          document.getElementById("statCatalogSize").innerText = `${allMenuItems.length} Dishes`;
+          renderMenuTable();
+        }
+      } catch (e) {}
     }
+
+    // Cross-tab real-time sync for Vercel
+    try {
+      const syncChannel = new BroadcastChannel("tableflow_sync");
+      syncChannel.onmessage = (event) => {
+        if (event.data && event.data.type === "NEW_ORDER") {
+          const order = event.data.order;
+          if (!allOrders.some(t => (t.id || t.order_id) === (order.id || order.order_id))) {
+            allOrders.unshift(order);
+            updateStats();
+            renderTablesGrid();
+          }
+        }
+      };
+    } catch (e) {}
+
+    window.addEventListener("storage", (e) => {
+      if (e.key === "tableflow_last_order" && e.newValue) {
+        try {
+          const order = JSON.parse(e.newValue);
+          if (!allOrders.some(t => (t.id || t.order_id) === (order.id || order.order_id))) {
+            allOrders.unshift(order);
+            updateStats();
+            renderTablesGrid();
+          }
+        } catch (err) {}
+      }
+    });
 
     function updateStats() {
       let revenue = 0;
@@ -299,7 +348,7 @@
       const occupiedTables = new Set();
 
       allOrders.forEach(o => {
-        revenue += o.total_inr;
+        revenue += Number(o.total_inr || o.total_amount_inr || 0);
         if (o.status !== "PAID") {
           occupiedTables.add(o.table_number);
           openOrders++;

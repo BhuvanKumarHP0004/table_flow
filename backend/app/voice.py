@@ -158,10 +158,41 @@ def parse_voice(req: VoiceRequest):
         logger.warning(f"Ollama local parsing error: {e}")
 
     if parsed is None:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Local Ollama intent resolution failed: {last_error}"
-        )
+        logger.info(f"Ollama unavailable ({last_error}). Using deterministic candidate NLP fallback.")
+        num_map = {
+            "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+            "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+            "a": 1, "an": 1, "single": 1, "double": 2, "couple": 2
+        }
+        lines = []
+        t_lower = req.transcript.lower()
+        sorted_candidates = sorted(candidate_menu, key=lambda x: len(x["name"]), reverse=True)
+        for item in sorted_candidates:
+            names = [item["name"].lower()] + [a.lower() for a in item.get("aliases", [])]
+            for alias in names:
+                if "chicken" in alias and "chicken" not in t_lower and "murgh" not in t_lower:
+                    continue
+                if re.search(r"\b" + re.escape(alias) + r"(?:s|es)?\b", t_lower):
+                    idx = t_lower.find(alias)
+                    pre_slice = t_lower[max(0, idx - 40):idx]
+                    tokens = re.findall(r"\b\w+\b", pre_slice)
+                    qty = 1
+                    for tok in reversed(tokens):
+                        if tok.isdigit():
+                            qty = int(tok)
+                            break
+                        if tok in num_map:
+                            qty = num_map[tok]
+                            break
+                    mod = ""
+                    for m in ["extra crispy", "crispy", "less sugar", "no sugar", "extra spicy", "spicy", "mild", "extra butter"]:
+                        if m in t_lower:
+                            mod = m
+                            break
+                    if not any(l.menu_item_id == item["id"] for l in lines):
+                        lines.append(ParsedLine(menu_item_id=item["id"], quantity=qty if qty > 0 else 1, modifiers=mod))
+                    break
+        parsed = ParsedOrder(items=lines, notes="" if lines else "Item not matched in active catalog")
 
     stock_map = {m["id"]: m for m in full_menu}
     enriched = []

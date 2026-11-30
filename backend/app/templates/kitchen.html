@@ -133,24 +133,46 @@
     async function loadOrders() {
       try {
         const res = await fetch("/api/v1/orders");
-        const data = await res.json();
-        activeTickets = data.orders.filter(o => o.status !== "SERVED" && o.status !== "PAID");
-        renderTickets();
+        if (res.ok) {
+          const data = await res.json();
+          const ordList = data.orders || data || [];
+          activeTickets = ordList.filter(o => o.status !== "SERVED" && o.status !== "PAID");
+        }
       } catch (err) {
         console.error("Orders load error:", err);
       }
+      try {
+        const saved = JSON.parse(localStorage.getItem("tableflow_orders") || "[]");
+        saved.forEach(s => {
+          if (!activeTickets.some(t => (t.id || t.order_id) === (s.id || s.order_id))) {
+            if (s.status !== "SERVED" && s.status !== "PAID") activeTickets.push(s);
+          }
+        });
+      } catch (e) {}
+      renderTickets();
     }
 
     async function loadMenu() {
       try {
         const res = await fetch("/api/v1/menu");
-        const data = await res.json();
-        allMenuItems = data.menu;
-        document.getElementById("menuCountBadge").innerText = `${allMenuItems.length} dishes`;
-        renderDishes();
+        if (res.ok) {
+          const data = await res.json();
+          allMenuItems = data.menu || data || [];
+          document.getElementById("menuCountBadge").innerText = `${allMenuItems.length} dishes`;
+          renderDishes();
+          return;
+        }
       } catch (err) {
         console.error("Menu load error:", err);
       }
+      try {
+        const res = await fetch("/static/menu.json");
+        if (res.ok) {
+          allMenuItems = await res.json();
+          document.getElementById("menuCountBadge").innerText = `${allMenuItems.length} dishes`;
+          renderDishes();
+        }
+      } catch (e) {}
     }
 
     function renderDishes(filter = "") {
@@ -294,27 +316,60 @@
       }
     }
 
+    function handleIncomingOrder(payload) {
+      if (!payload) return;
+      const orderId = payload.order_id || payload.id;
+      if (activeTickets.some(t => (t.id || t.order_id) === orderId)) return;
+      activeTickets.unshift({
+        id: orderId,
+        order_id: orderId,
+        table_number: payload.table_number,
+        status: payload.status || "CONFIRMED",
+        total_inr: payload.total_amount_inr || payload.total_inr || 0,
+        items: payload.items || payload.lines || []
+      });
+      try { bellSound.play(); } catch (e) {}
+      renderTickets();
+    }
+
+    // Cross-tab real-time sync for Vercel demo
+    try {
+      const syncChannel = new BroadcastChannel("tableflow_sync");
+      syncChannel.onmessage = (event) => {
+        if (event.data && event.data.type === "NEW_ORDER") {
+          handleIncomingOrder(event.data.order);
+        }
+      };
+    } catch (e) {}
+
+    window.addEventListener("storage", (e) => {
+      if (e.key === "tableflow_last_order" && e.newValue) {
+        try {
+          const order = JSON.parse(e.newValue);
+          handleIncomingOrder(order);
+        } catch (err) {}
+      }
+    });
+
     function connectSSE() {
       const sse = new EventSource("/api/v1/kitchen/stream");
       sse.onmessage = (event) => {
         try {
           const payload = JSON.parse(event.data);
-          activeTickets.unshift({
+          handleIncomingOrder({
             id: payload.order_id,
             table_number: payload.table_number,
             status: "CONFIRMED",
             total_inr: payload.total_inr,
             items: payload.lines
           });
-          try { bellSound.play(); } catch (e) {}
-          renderTickets();
         } catch (e) {
           console.error("SSE parse error:", e);
         }
       };
       sse.onerror = () => {
         sse.close();
-        setTimeout(connectSSE, 3000);
+        setTimeout(connectSSE, 4000);
       };
     }
 
