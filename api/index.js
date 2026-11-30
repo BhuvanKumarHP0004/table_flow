@@ -160,8 +160,17 @@ module.exports = async (req, res) => {
     return res.end();
   }
 
-  const parsedUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
-  const pathname = parsedUrl.pathname;
+  const urlStr = req.url || "";
+  let pathname = "";
+  try {
+    pathname = new URL(urlStr, `http://${req.headers.host || "localhost"}`).pathname;
+  } catch (e) {
+    pathname = urlStr;
+  }
+  if (req.query && req.query.path) {
+    const segments = Array.isArray(req.query.path) ? req.query.path.join("/") : req.query.path;
+    pathname = "/api/" + segments;
+  }
 
   // Helper to read JSON body
   const readBody = () => new Promise((resolve) => {
