@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TableFlow • AI Voice Concierge</title>
+  <!-- Google Fonts for Classy Luxury Hotel Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="/static/js/tailwind.js"></script>
+  <script src="/static/js/lucide.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['Cinzel', 'serif'],
+            sans: ['Plus Jakarta Sans', 'sans-serif'],
+          },
+          colors: {
+            gold: {
+              300: '#f6e08d',
+              400: '#ecd06f',
+              500: '#d4af37',
+              600: '#b89328',
+              700: '#8c6c19',
+            },
+            royal: {
+              900: '#14161f',
+              950: '#0b0c10',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background: radial-gradient(circle at 50% 0%, #1c1d24 0%, #0c0d12 100%);
+    }
+    @keyframes pulse-gold {
+      0% { box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.6); transform: scale(0.98); }
+      70% { box-shadow: 0 0 0 26px rgba(212, 175, 55, 0); transform: scale(1.03); }
+      100% { box-shadow: 0 0 0 0 rgba(212, 175, 55, 0); transform: scale(0.98); }
+    }
+    .mic-live {
+      animation: pulse-gold 2s infinite cubic-bezier(0.4, 0, 0.6, 1);
+    }
+    .gold-glow {
+      box-shadow: 0 0 30px -5px rgba(212, 175, 55, 0.25);
+    }
+    .sound-bar {
+      transition: height 0.08s ease-in-out;
+    }
+  </style>
+</head>
+<body class="bg-royal-950 text-stone-200 min-h-screen flex flex-col font-sans antialiased selection:bg-gold-500 selection:text-black">
+  
+  <!-- Classy Hotel Header -->
+  <header class="border-b border-gold-500/20 bg-royal-900/80 backdrop-blur-md sticky top-0 z-50 px-5 py-3.5">
+    <div class="max-w-md mx-auto flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <div class="w-10 h-10 rounded-xl border border-gold-500/40 bg-gradient-to-tr from-gold-500 to-amber-700 flex items-center justify-center font-serif font-black text-royal-950 shadow-md text-base">
+          TF
+        </div>
+        <div>
+          <h1 class="text-xs font-serif tracking-[0.2em] uppercase text-gold-400 font-bold">TableFlow</h1>
+          <p class="text-[10px] text-stone-400 tracking-wider">Local-First Voice AI Waiter</p>
+        </div>
+      </div>
+      <div class="flex items-center space-x-2">
+        <div id="tableBadge" class="bg-gold-500/10 border border-gold-500/30 text-gold-300 px-3 py-1 rounded-full text-xs font-serif font-bold tracking-wider">
+          TABLE #--
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Luxury Ordering Canvas -->
+  <main class="flex-1 max-w-md w-full mx-auto p-4 flex flex-col justify-between space-y-5">
+    
+    <!-- Welcome Hospitality Greeting -->
+    <div class="text-center pt-2 space-y-1">
+      <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-stone-900/80 border border-gold-500/20 text-[10px] text-gold-400 font-medium">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+        AI Concierge Table Service
+      </div>
+      <h2 id="headline" class="text-xl font-serif font-bold text-stone-100 tracking-wide mt-1">What May We Serve You?</h2>
+      <p id="subhint" class="text-xs text-stone-400">Tap the gold seal, speak your desires naturally. It stops automatically when you pause.</p>
+    </div>
+
+    <!-- Live Speech Transcript Box (Gemini-style real-time typing) -->
+    <div id="liveSpeechBox" class="bg-royal-900/90 border border-gold-500/20 rounded-2xl p-4 min-h-[96px] flex flex-col justify-center items-center text-center shadow-xl relative overflow-hidden backdrop-blur-sm">
+      <div id="recordingWave" class="hidden flex items-center justify-center space-x-1.5 mb-2 h-6">
+        <span class="sound-bar w-1 bg-gold-400 rounded-full h-2"></span>
+        <span class="sound-bar w-1 bg-gold-400 rounded-full h-5"></span>
+        <span class="sound-bar w-1 bg-gold-400 rounded-full h-7"></span>
+        <span class="sound-bar w-1 bg-gold-400 rounded-full h-4"></span>
+        <span class="sound-bar w-1 bg-gold-400 rounded-full h-6"></span>
+      </div>
+      <p id="liveText" class="text-xs text-stone-300 italic transition-all leading-relaxed font-light">
+        "e.g. Please bring two Masala Dosa, one Filter Coffee with less sugar, and a Paneer Paratha."
+      </p>
+      <div id="silenceIndicator" class="hidden absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-transparent via-gold-400 to-transparent"></div>
+    </div>
+
+    <!-- Center Luxury Mic Orb -->
+    <div class="flex flex-col items-center justify-center py-2">
+      <button id="micBtn" class="relative group w-24 h-24 rounded-full p-1 bg-gradient-to-b from-gold-400 via-gold-500 to-gold-700 shadow-2xl hover:scale-105 active:scale-95 transition-all focus:outline-none gold-glow">
+        <div class="w-full h-full rounded-full bg-royal-950 flex flex-col items-center justify-center border border-gold-400/40 group-hover:bg-royal-900 transition">
+          <i data-lucide="mic" id="micIcon" class="w-8 h-8 text-gold-400 transition"></i>
+        </div>
+      </button>
+      <div id="micLabel" class="mt-3 text-[11px] font-serif tracking-[0.2em] uppercase text-gold-400/80 font-semibold">
+        Tap to Order
+      </div>
+    </div>
+
+    <!-- Spoken Feedback Card (with Voice Replay) -->
+    <div id="spokenFeedbackCard" class="hidden bg-royal-900/90 border border-gold-500/30 rounded-2xl p-4 shadow-xl space-y-2 backdrop-blur-sm">
+      <div class="flex items-center justify-between border-b border-gold-500/10 pb-2">
+        <div class="flex items-center space-x-2 text-gold-400 text-xs font-serif font-bold tracking-wider">
+          <i data-lucide="volume-2" class="w-4 h-4 text-gold-400"></i>
+          <span>Concierge Spoken Notice</span>
+        </div>
+        <button id="replayVoiceBtn" class="text-[11px] bg-royal-950 hover:bg-stone-800 border border-gold-500/20 text-gold-300 px-2.5 py-1 rounded-lg flex items-center gap-1 transition">
+          <i data-lucide="rotate-ccw" class="w-3 h-3"></i> Replay
+        </button>
+      </div>
+      <p id="spokenFeedbackText" class="text-xs text-stone-200 leading-relaxed font-normal"></p>
+    </div>
+
+    <!-- Order Items Summary Card -->
+    <div id="orderCard" class="hidden bg-royal-900/95 border border-gold-500/30 rounded-2xl p-4 shadow-2xl flex-1 flex flex-col justify-between space-y-4 backdrop-blur-md">
+      <div>
+        <div class="flex items-center justify-between border-b border-gold-500/20 pb-2.5 mb-3">
+          <h3 class="text-xs font-serif uppercase tracking-wider text-gold-400 font-bold flex items-center gap-2">
+            <i data-lucide="utensils" class="w-3.5 h-3.5"></i>
+            Current Selection
+          </h3>
+          <span id="itemsCount" class="text-[10px] bg-royal-950 border border-gold-500/20 text-gold-300 px-2 py-0.5 rounded-full font-mono">0 items</span>
+        </div>
+
+        <!-- Dynamic List of Dishes -->
+        <div id="itemsContainer" class="space-y-2 max-h-52 overflow-y-auto pr-1">
+          <!-- Populated by JS -->
+        </div>
+
+        <!-- Special Dietary / Missing Items Notice -->
+        <div id="notesContainer" class="hidden mt-3 p-2.5 bg-amber-950/30 border border-amber-500/30 rounded-xl text-[11px] text-amber-200 flex items-start gap-2">
+          <i data-lucide="info" class="w-4 h-4 shrink-0 text-amber-400 mt-0.5"></i>
+          <span id="notesText"></span>
+        </div>
+      </div>
+
+      <!-- Financial Subtotal & Confirmation -->
+      <div class="pt-3 border-t border-gold-500/20 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-stone-400 font-serif">Estimated Total:</span>
+          <span id="totalPrice" class="text-lg font-bold text-gold-400 font-mono">₹0.00</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button id="orderMoreBtn" class="w-full bg-royal-950 hover:bg-stone-800 border border-gold-500/30 text-gold-300 text-xs font-medium py-2.5 px-3 rounded-xl transition flex items-center justify-center gap-1.5">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add More
+          </button>
+          <button id="confirmOrderBtn" class="w-full bg-gradient-to-r from-gold-500 to-amber-600 hover:from-gold-600 hover:to-amber-700 text-royal-950 font-bold text-xs py-2.5 px-3 rounded-xl shadow-lg transition flex items-center justify-center gap-1.5">
+            <i data-lucide="check" class="w-4 h-4"></i> Place Order
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Order Confirmed State -->
+    <div id="successCard" class="hidden bg-royal-900/90 border border-emerald-500/40 rounded-2xl p-6 text-center space-y-3 shadow-2xl backdrop-blur-md">
+      <div class="w-12 h-12 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 rounded-full flex items-center justify-center mx-auto">
+        <i data-lucide="check" class="w-6 h-6"></i>
+      </div>
+      <h3 class="text-base font-serif font-bold text-stone-100">Order Placed with Kitchen</h3>
+      <p class="text-xs text-stone-300 leading-relaxed">Ticket #<span id="confirmedOrderId" class="font-bold text-gold-400"></span> has been transmitted to our kitchen brigade. Our service staff will attend to Table <span id="successTable"></span> shortly.</p>
+      <button onclick="location.reload()" class="mt-2 bg-royal-950 hover:bg-stone-800 border border-gold-500/30 text-gold-300 text-xs font-medium py-2 px-5 rounded-xl transition">
+        Place Another Request
+      </button>
+    </div>
+
+  </main>
+
+  <audio id="ttsAudio" class="hidden"></audio>
+
+  <script>
+    lucide.createIcons();
+
+    // 1. Determine Dynamic Table Number
+    let pathSegments = window.location.pathname.split("/").filter(Boolean);
+    let tableNumber = 7;
+    if (pathSegments.length >= 2 && pathSegments[0] === "table") {
+      tableNumber = parseInt(pathSegments[1]) || 7;
+    } else {
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.has("table")) {
+        tableNumber = parseInt(urlParams.get("table")) || 7;
+      }
+    }
+    document.getElementById("tableBadge").innerText = `TABLE #${tableNumber}`;
+    document.getElementById("successTable").innerText = `#${tableNumber}`;
+
+    // UI Elements
+    const micBtn = document.getElementById("micBtn");
+    const micIcon = document.getElementById("micIcon");
+    const micLabel = document.getElementById("micLabel");
+    const liveText = document.getElementById("liveText");
+    const recordingWave = document.getElementById("recordingWave");
+    const spokenFeedbackCard = document.getElementById("spokenFeedbackCard");
+    const spokenFeedbackText = document.getElementById("spokenFeedbackText");
+    const replayVoiceBtn = document.getElementById("replayVoiceBtn");
+    const orderCard = document.getElementById("orderCard");
+    const itemsContainer = document.getElementById("itemsContainer");
+    const itemsCount = document.getElementById("itemsCount");
+    const totalPrice = document.getElementById("totalPrice");
+    const notesContainer = document.getElementById("notesContainer");
+    const notesText = document.getElementById("notesText");
+    const confirmOrderBtn = document.getElementById("confirmOrderBtn");
+    const orderMoreBtn = document.getElementById("orderMoreBtn");
+    const successCard = document.getElementById("successCard");
+    const ttsAudio = document.getElementById("ttsAudio");
+
+    let isRecording = false;
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let audioContext = null;
+    let analyser = null;
+    let speechRecognition = null;
+    let currentParsedOrder = null;
+    let lastSpokenText = "";
+    let liveCapturedTranscript = "";
+
+    // 2. High-Speed Live Browser Speech Recognition (Zero-Latency Real-Time)
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRecognition) {
+      speechRecognition = new SpeechRecognition();
+      speechRecognition.continuous = true;
+      speechRecognition.interimResults = true;
+      speechRecognition.lang = "en-IN";
+
+      speechRecognition.onresult = (event) => {
+        let transcript = "";
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          transcript += event.results[i][0].transcript;
+        }
+        if (transcript.trim()) {
+          liveCapturedTranscript = transcript.trim();
+          liveText.innerText = `“${liveCapturedTranscript}”`;
+        }
+      };
+    }
+
+    micBtn.addEventListener("click", () => {
+      if (!isRecording) startRecording();
+      else stopRecording();
+    });
+
+    orderMoreBtn.addEventListener("click", startRecording);
+    replayVoiceBtn.addEventListener("click", () => speakFeedback(lastSpokenText));
+
+    // 3. Start Recording with Smart Silence Detection
+    async function startRecording() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        isRecording = true;
+        audioChunks = [];
+        liveCapturedTranscript = "";
+
+        micBtn.classList.add("mic-live");
+        micLabel.innerText = "Listening...";
+        recordingWave.classList.remove("hidden");
+        liveText.innerText = "Listening to your order...";
+
+        mediaRecorder = new MediaRecorder(stream);
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data.size > 0) audioChunks.push(e.data);
+        };
+        mediaRecorder.onstop = processFinishedVoice;
+        mediaRecorder.start();
+
+        if (speechRecognition) {
+          try { speechRecognition.start(); } catch (e) {}
+        }
+
+        // Audio Analyser for VAD (Silence Detector)
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const source = audioContext.createMediaStreamSource(stream);
+        analyser = audioContext.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+
+        const dataArray = new Uint8Array(analyser.frequencyBinCount);
+        let hasSpoken = false;
+        let silenceStart = null;
+        const SILENCE_MS = 1600; // 1.6s pause auto-triggers resolution
+        const SPEECH_THRESH = 18;
+
+        function checkLevel() {
+          if (!isRecording) return;
+          analyser.getByteFrequencyData(dataArray);
+          let sum = 0;
+          for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+          let avg = sum / dataArray.length;
+
+          // Animate visualizer
+          const bars = document.querySelectorAll(".sound-bar");
+          bars.forEach(bar => {
+            bar.style.height = `${Math.max(4, Math.min(26, avg * 1.3))}px`;
+          });
+
+          const now = Date.now();
+          if (avg > SPEECH_THRESH) {
+            hasSpoken = true;
+            silenceStart = null;
+          } else if (hasSpoken) {
+            if (!silenceStart) {
+              silenceStart = now;
+            } else if (now - silenceStart > SILENCE_MS) {
+              console.log("Speech finished. Stopping microphone...");
+              stopRecording();
+              return;
+            }
+          }
+          requestAnimationFrame(checkLevel);
+        }
+        requestAnimationFrame(checkLevel);
+
+      } catch (err) {
+        console.error(err);
+        alert("Please enable microphone permissions to use voice ordering.");
+        resetMic();
+      }
+    }
+
+    function stopRecording() {
+      if (!isRecording) return;
+      isRecording = false;
+      micLabel.innerText = "Curating...";
+      micBtn.classList.remove("mic-live");
+      recordingWave.classList.add("hidden");
+
+      if (speechRecognition) {
+        try { speechRecognition.stop(); } catch (e) {}
+      }
+      if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        mediaRecorder.stop();
+      }
+      if (audioContext) {
+        audioContext.close();
+      }
+    }
+
+    function resetMic() {
+      isRecording = false;
+      micBtn.classList.remove("mic-live");
+      micLabel.innerText = "Tap to Order";
+      recordingWave.classList.add("hidden");
+    }
+
+    // 4. Low-Latency Intent Resolution
+    async function processFinishedVoice() {
+      liveText.innerText = "Consulting kitchen inventory...";
+
+      // FAST PATH: If live speech recognition transcribed the sentence, send text directly!
+      // This eliminates Whisper overhead and resolves in under 1.5 seconds!
+      if (liveCapturedTranscript && liveCapturedTranscript.length > 3) {
+        try {
+          const res = await fetch("/api/v1/voice/parse", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              table_number: tableNumber,
+              transcript: liveCapturedTranscript
+            })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            renderOrder(data);
+            return;
+          }
+        } catch (e) {
+          console.warn("Fast-path text parse error, falling back to audio upload:", e);
+        }
+      }
+
+      // FALLBACK PATH: Upload recorded audio to Faster-Whisper
+      const audioBlob = new Blob(audioChunks, { type: "audio/wav" });
+      const formData = new FormData();
+      formData.append("table_number", tableNumber);
+      formData.append("audio", audioBlob, "order.wav");
+
+      try {
+        const res = await fetch("/api/v1/voice/transcribe", {
+          method: "POST",
+          body: formData
+        });
+        if (!res.ok) throw new Error("Voice processing failed");
+        const data = await res.json();
+        renderOrder(data);
+      } catch (err) {
+        liveText.innerText = "Could not clearly understand. Please tap and speak again.";
+        resetMic();
+      }
+    }
+
+    // 5. Render Selection & Speak Response
+    function renderOrder(data) {
+      currentParsedOrder = data;
+      resetMic();
+
+      liveText.innerText = `“${data.transcript}”`;
+      lastSpokenText = data.spoken_feedback || "Order noted.";
+      spokenFeedbackText.innerText = lastSpokenText;
+      spokenFeedbackCard.classList.remove("hidden");
+
+      // Voice Audio Synthesis
+      speakFeedback(lastSpokenText);
+
+      // Render Itemized Rows
+      itemsContainer.innerHTML = "";
+      let total = 0;
+      let count = 0;
+
+      data.items.forEach(item => {
+        count += item.quantity;
+        const lineTotal = item.unit_price_inr * item.quantity;
+        if (item.in_stock) total += lineTotal;
+
+        const row = document.createElement("div");
+        row.className = "flex items-center justify-between p-2.5 rounded-xl bg-royal-950/80 border border-gold-500/20 text-xs";
+        row.innerHTML = `
+          <div class="flex items-start space-x-2.5">
+            <span class="font-serif font-bold text-gold-400 bg-gold-500/10 px-2 py-0.5 rounded text-[11px] border border-gold-500/20">${item.quantity}x</span>
+            <div>
+              <div class="font-semibold text-stone-100">${item.name}</div>
+              ${item.modifiers ? `<div class="text-[10px] text-stone-400 italic">“${item.modifiers}”</div>` : ""}
+              <div class="mt-1">
+                ${item.in_stock 
+                  ? `<span class="inline-flex items-center text-[10px] text-emerald-400 bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-800/40">🟢 Available</span>`
+                  : `<span class="inline-flex items-center text-[10px] text-rose-400 bg-rose-950/60 px-1.5 py-0.5 rounded border border-rose-800/40">🔴 Out of Stock</span>`}
+              </div>
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="font-mono font-bold ${item.in_stock ? 'text-stone-200' : 'text-stone-500 line-through'}">₹${lineTotal.toFixed(2)}</div>
+            <div class="text-[10px] text-stone-500 font-mono">₹${item.unit_price_inr}</div>
+          </div>
+        `;
+        itemsContainer.appendChild(row);
+      });
+
+      itemsCount.innerText = `${count} dish${count === 1 ? '' : 'es'}`;
+      totalPrice.innerText = `₹${total.toFixed(2)}`;
+
+      if (data.notes && data.notes.trim()) {
+        notesContainer.classList.remove("hidden");
+        notesText.innerText = `Special notice: "${data.notes}" was recorded or is currently unavailable.`;
+      } else {
+        notesContainer.classList.add("hidden");
+      }
+
+      orderCard.classList.remove("hidden");
+      lucide.createIcons();
+    }
+
+    // 6. 100% Offline Natural Voice Speaker
+    function speakFeedback(text) {
+      if (!text) return;
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.rate = 1.02;
+        u.pitch = 1.0;
+        const voices = window.speechSynthesis.getVoices();
+        const preferred = voices.find(v => v.lang.startsWith("en") && (v.name.includes("India") || v.name.includes("Natural") || v.name.includes("David") || v.name.includes("Google")));
+        if (preferred) u.voice = preferred;
+        window.speechSynthesis.speak(u);
+      }
+    }
+
+    // 7. Transmit to Kitchen Display
+    confirmOrderBtn.addEventListener("click", async () => {
+      if (!currentParsedOrder || !currentParsedOrder.items.length) return;
+
+      const validItems = currentParsedOrder.items
+        .filter(i => i.in_stock)
+        .map(i => ({
+          menu_item_id: i.menu_item_id,
+          quantity: i.quantity,
+          modifiers: i.modifiers || ""
+        }));
+
+      if (!validItems.length) {
+        alert("The selected dishes are currently unavailable.");
+        return;
+      }
+
+      confirmOrderBtn.disabled = true;
+      confirmOrderBtn.innerText = "Transmitting to Kitchen...";
+
+      try {
+        const res = await fetch("/api/v1/orders/confirm", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            table_number: tableNumber,
+            items: validItems
+          })
+        });
+
+        if (!res.ok) throw new Error("Order dispatch failed");
+        const payload = await res.json();
+
+        orderCard.classList.add("hidden");
+        spokenFeedbackCard.classList.add("hidden");
+        document.getElementById("confirmedOrderId").innerText = payload.order_id;
+        successCard.classList.remove("hidden");
+        lucide.createIcons();
+      } catch (err) {
+        alert(err.message);
+        confirmOrderBtn.disabled = false;
+        confirmOrderBtn.innerText = "Place Order";
+      }
+    });
+  </script>
+</body>
+</html>

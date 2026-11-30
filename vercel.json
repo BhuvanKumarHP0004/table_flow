@@ -3,12 +3,13 @@
   "cleanUrls": true,
   "rewrites": [
     { "source": "/", "destination": "/index.html" },
-    { "source": "/kitchen", "destination": "/backend/app/templates/kitchen.html" },
-    { "source": "/admin", "destination": "/backend/app/templates/admin.html" },
-    { "source": "/billing", "destination": "/backend/app/templates/admin.html" },
-    { "source": "/table/:table_number", "destination": "/backend/app/templates/customer.html" },
+    { "source": "/kitchen", "destination": "/kitchen.html" },
+    { "source": "/admin", "destination": "/admin.html" },
+    { "source": "/billing", "destination": "/admin.html" },
+    { "source": "/table/(.*)", "destination": "/customer.html" },
     { "source": "/pitch-deck.pdf", "destination": "/pitch-deck.pdf" },
     { "source": "/deck.html", "destination": "/deck.html" },
-    { "source": "/static/:path*", "destination": "/static/:path*" }
+    { "source": "/deck", "destination": "/deck.html" },
+    { "source": "/static/(.*)", "destination": "/static/$1" }
   ]
 }
