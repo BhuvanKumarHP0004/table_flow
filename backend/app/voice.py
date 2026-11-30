@@ -8,7 +8,11 @@ from pydantic import BaseModel, Field
 from faster_whisper import WhisperModel
 import httpx
 
-from menu import DEFAULT_MENU
+try:
+    from app.menu import DEFAULT_MENU
+except ImportError:
+    from menu import DEFAULT_MENU
+
 
 logger = logging.getLogger("tableflow.voice")
 
@@ -147,7 +151,8 @@ def _select_candidate_menu(transcript: str, all_items: list) -> list:
     """
     t_lower = transcript.lower()
     words   = set(re.findall(r"\b\w+\b", t_lower))
-    candidates: list = []
+    exact_candidates: list = []
+    fuzzy_candidates: list = []
     seen_ids:   set  = set()
 
     for item in all_items:
@@ -155,24 +160,24 @@ def _select_candidate_menu(transcript: str, all_items: list) -> list:
         item_name = item["name"].lower()
         aliases   = [a.lower() for a in item.get("aliases", [])]
 
-        # 1. Alias substring match
+        # 1. Alias exact word-boundary match
         matched = False
         for a in aliases:
-            if a in t_lower and item_id not in seen_ids:
-                candidates.append(item)
+            if re.search(r"\b" + re.escape(a) + r"(?:s|es)?\b", t_lower) and item_id not in seen_ids:
+                exact_candidates.append(item)
                 seen_ids.add(item_id)
                 matched = True
                 break
         if matched:
             continue
 
-        # 2. Full item-name substring match
-        if item_name in t_lower and item_id not in seen_ids:
-            candidates.append(item)
+        # 2. Full item-name exact word-boundary match
+        if re.search(r"\b" + re.escape(item_name) + r"(?:s|es)?\b", t_lower) and item_id not in seen_ids:
+            exact_candidates.append(item)
             seen_ids.add(item_id)
             continue
 
-        # 3. Guard: don't match Butter Chicken on "butter" / "buttermilk" alone
+        # 3. Guard: don't match chicken dishes unless chicken/murgh is said
         if "chicken" in item_name and "chicken" not in words and "murgh" not in words:
             continue
 
@@ -180,13 +185,16 @@ def _select_candidate_menu(transcript: str, all_items: list) -> list:
         name_tokens = set(re.findall(r"\b\w+\b", item_name))
         skip_tokens = {
             "veg", "curry", "masala", "special", "roast", "rice", "plate",
-            "hot", "cold", "sweet", "butter", "milk",
+            "hot", "cold", "sweet", "butter", "milk", "naan", "roti",
+            "paratha", "dosa", "idli", "vada", "bhature", "kulcha"
         }
         if (name_tokens - skip_tokens) & words and item_id not in seen_ids:
-            candidates.append(item)
+            fuzzy_candidates.append(item)
             seen_ids.add(item_id)
 
+    candidates = exact_candidates + fuzzy_candidates
     return candidates if candidates else all_items[:10]
+
 
 
 # Modifier list — ordered longest-first so multi-word phrases match before
@@ -300,14 +308,17 @@ def parse_voice(req: VoiceRequest):
         "Accurately resolve the customer's order against these candidate menu items:\n\n"
         f"{candidate_text}\n\n"
         "STRICT MATCHING RULES:\n"
-        "1. Map each ordered item to its exact ID from the candidate list.\n"
-        "2. Handle self-corrections (e.g. 'two, no make that one' → quantity 1).\n"
-        "3. `modifiers` = ONLY preparation notes (less sugar, extra sambar, crispy, "
-        "4. If an item requested by the customer is not in the candidate list or unavailable, place its name in `notes`. Otherwise leave `notes` as empty string (\"\"). Do NOT put pleasantries, greetings, or thank you messages in `notes`.\n"
-        "5. If the customer asks a question completely unrelated to ordering food (e.g. 'what is the wifi password?'), set `notes` to a helpful, polite reply and `items` to [].\n"
-        "6. Output valid JSON matching the schema exactly.\n\n"
+        "1. Map each ordered food or drink item to the candidate ID whose name or alias most closely matches the customer's exact spoken words (e.g. 'Butter Naan' maps to Butter Naan, NOT Garlic Naan).\n"
+        "2. Put ordered items into the `items` array with:\n"
+        "   - `menu_item_id`: integer matching candidate list ID\n"
+        "   - `quantity`: integer count (resolve self-corrections like 'two, make that one' to 1)\n"
+        "   - `modifiers`: preparation note (e.g. 'extra butter', 'less sugar', 'no onion', or empty string '')\n"
+        "3. Leave `notes` as empty string (\"\") for normal orders. Do NOT put ordered menu items in notes.\n"
+        "4. Only use `notes` if the customer requests an off-menu item, or asks an unrelated question (e.g. 'what is the wifi password?').\n"
+        "5. Output valid JSON matching the schema.\n\n"
         f"Customer Transcript: \"{req.transcript}\""
     )
+
 
     parsed: ParsedOrder | None = None
 
